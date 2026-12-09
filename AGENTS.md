@@ -21,8 +21,8 @@
 - ESLint: uses `@eslint/js`, React Hooks, and React Refresh configs; fix warnings before PR.
 
 ## Testing Guidelines
-- No test harness is configured yet. If adding tests, prefer Vitest + React Testing Library for client and a lightweight Node test runner for server.
-- Name tests `*.test.jsx` or `*.test.js` colocated with sources or under `__tests__/`.
+- Run `npm test` for all backend tests, `npm run test:unit` for isolated tests, and `npm run test:integration` for Socket.IO regressions. For future client tests, prefer Vitest + React Testing Library.
+- Backend tests use Node.js built-in test runner and `*.test.cjs` files under `tests/unit/` and `tests/integration/`. Client tests may use `*.test.jsx` or `*.test.js`.
 - Aim for meaningful coverage on new logic (stores, socket helpers, server handlers).
 
 ## Commit & Pull Request Guidelines

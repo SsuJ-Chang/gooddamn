@@ -1,28 +1,43 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { io } = require('socket.io-client');
-const { getClientAddress, RateLimiter } = require('../server/security');
+const { test } = require('node:test');
+const net = require('node:net');
+const path = require('node:path');
+const { once } = require('node:events');
 
-const PORT = 3101;
-const SERVER_URL = `http://127.0.0.1:${PORT}`;
+let PORT;
+let SERVER_URL;
 const ALLOWED_ORIGIN = 'https://gooddamn.test';
 const BLOCKED_ORIGIN = 'https://blocked.test';
 const EXPECTED_VOTES = ['1', '2', '3', '5', '8', '13', '20', '?'];
 const sockets = new Set();
 let serverProcess;
 
+async function findAvailablePort() {
+  const listener = net.createServer();
+  listener.listen(0, '127.0.0.1');
+  await once(listener, 'listening');
+  const port = listener.address().port;
+  await new Promise((resolve, reject) => listener.close(error => error ? reject(error) : resolve()));
+  return port;
+}
+
 function waitForServer() {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error('Server did not start in time')), 10000);
+    let startupOutput = '';
     serverProcess.stdout.on('data', chunk => {
       const output = chunk.toString();
       process.stdout.write(output);
-      if (output.includes(`SERVER RUNNING ON PORT ${PORT}`)) {
+      startupOutput = (startupOutput + output).slice(-4096);
+      if (startupOutput.includes(`SERVER RUNNING ON PORT ${PORT}`)) {
         clearTimeout(timeout);
         resolve();
       }
     });
     serverProcess.stderr.on('data', chunk => process.stderr.write(chunk.toString()));
+    serverProcess.once('error', error => { clearTimeout(timeout); reject(error); });
     serverProcess.once('exit', code => {
       clearTimeout(timeout);
       reject(new Error(`Server exited with code ${code}`));
@@ -85,21 +100,6 @@ async function createRoom(socket, name, maxUsers = 10) {
   const room = await update;
   assert.equal(room.id, result.roomId);
   return room;
-}
-
-function testSecurityHelpers() {
-  const req = { socket: { remoteAddress: '::ffff:127.0.0.1' },
-    headers: { 'x-forwarded-for': '198.51.100.10, 203.0.113.20' } };
-  assert.equal(getClientAddress(req, false), '127.0.0.1');
-  assert.equal(getClientAddress(req, true), '203.0.113.20');
-  assert.equal(getClientAddress({ ...req, headers: { 'x-forwarded-for': 'invalid' } }, true), '127.0.0.1');
-  const limiter = new RateLimiter(1);
-  assert.equal(limiter.allow('a', 2, 1000, 0), true);
-  assert.equal(limiter.allow('a', 2, 1000, 1), true);
-  assert.equal(limiter.allow('a', 2, 1000, 2), false);
-  assert.equal(limiter.allow('b', 2, 1000, 2), false);
-  assert.equal(limiter.allow('b', 2, 1000, 1001), true);
-  console.log('ok - trusted proxy and bounded rate limiter');
 }
 
 async function testOrigin() {
@@ -260,133 +260,11 @@ async function testEventRateLimit() {
   console.log('ok - unknown event flood is rate limited without stopping server');
 }
 
-function testRoomLifecycle() {
-  const { createRoomService } = require('../server/roomService');
-  const { createAdminService } = require('../server/adminService');
-  const { registerRoomHandlers } = require('../server/roomHandlers');
-  const members = new Map();
-  const service = createRoomService({ sockets: { sockets: members } });
-  const admin = createAdminService({ sockets: { sockets: members } }, service);
-  const now = Date.now();
-  function member(id) {
-    const socket = {
-      id, data: { name: id, address: '127.0.0.1', roomId: null },
-      events: [], joined: new Set(),
-      join(roomId) { this.joined.add(roomId); },
-      leave(roomId) { this.joined.delete(roomId); },
-      emit(event, payload) { this.events.push([event, payload]); },
-      disconnect() { members.delete(id); },
-    };
-    members.set(id, socket);
-    return socket;
-  }
-  function room(id, expiresAt, owner) {
-    const value = { id, name: id, owner: owner.id, maxUsers: 10, users: new Map(),
-      votesVisible: false, roundId: 1, createdAt: now, expiresAt };
-    service.rooms.set(id, value);
-    service.addMember(value, owner);
-    return value;
-  }
-  const host = member('host');
-  const guest = member('guest');
-  const live = room('live', now + 60000, host);
-  service.addMember(live, guest);
-  service.disconnectMember(host);
-  service.disconnectMember(host);
-  assert.equal(live.owner, guest.id);
-  assert.equal(live.users.size, 1);
-  assert.equal(host.data.roomId, null);
-  assert.equal(host.joined.size, 0);
-  service.disconnectMember(guest);
-  assert.equal(service.rooms.size, 0);
-
-  const expired = room('expired', now - 1, host);
-  service.addMember(expired, guest);
-  service.cleanup(now);
-  assert.equal(service.rooms.size, 0);
-  for (const socket of [host, guest]) {
-    assert.equal(socket.data.roomId, null);
-    assert.equal(socket.joined.size, 0);
-    assert.equal(socket.events.filter(([event]) => event === 'roomExpired').length, 1);
-  }
-  service.cleanup(now);
-  assert.equal(host.events.filter(([event]) => event === 'roomExpired').length, 1);
-
-  // An admin read must not expose stale rooms between scheduled cleanup runs.
-  room('stale-admin', now - 1, host);
-  assert.deepEqual(admin.adminView(), {});
-  assert.equal(host.data.roomId, null);
-
-  // Expired rooms must not block new rooms or reserve a room name.
-  for (let i = 0; i < 30; i++) room('stale-' + i, now - 1, member('old-' + i));
-  const creator = member('creator');
-  const handlers = new Map();
-  registerRoomHandlers(creator, (_socket, event, _validator, handler) => {
-    handlers.set(event, handler);
-  }, service, { allow: () => true });
-  let result;
-  handlers.get('createRoom')({ roomName: 'stale-0' }, value => { result = value; });
-  assert.equal(result.success, true);
-  assert.equal(service.rooms.size, 1);
-  assert.equal(service.rooms.get(result.roomId).name, 'stale-0');
-  admin.adminSessions.set(creator.id, now);
-  admin.adminAuthFailures.set('expired', { expiresAt: now });
-  admin.cleanup(now);
-  assert.equal(admin.adminSessions.size, 0);
-  assert.equal(admin.adminAuthFailures.size, 0);
-  console.log('ok - room lifecycle, owner transfer, duplicate disconnect, expiry and capacity reclamation');
-}
-
-async function testErrorHandlingAndLogs() {
-  const { createLogger } = require('../server/logger');
-  const { createEventHandler } = require('../server/eventHandler');
-  const lines = [];
-  const log = createLogger({ log: line => lines.push(line), error: line => lines.push(line) });
-  const secret = 'do-not-log-this-secret';
-  const handlers = new Map();
-  const socket = { id: 'socket-secret', on: (event, handler) => handlers.set(event, handler),
-    emit: () => { throw new Error('Unexpected emit'); } };
-  const sessions = new Map([[socket.id, Date.now() + 1000]]);
-  const onEvent = createEventHandler(sessions, log);
-  onEvent(socket, 'adminAuth', () => true, () => { throw new Error(secret); });
-  onEvent(socket, 'vote', () => true, async () => { throw new Error(secret); });
-  for (const event of ['adminAuth', 'vote']) {
-    const response = await new Promise(resolve => handlers.get(event)({ password: secret }, resolve));
-    assert.deepEqual(response, { success: false, code: 'INTERNAL_ERROR', message: 'Unable to complete request.' });
-  }
-  assert.equal(sessions.size, 0);
-
-  let acknowledgments = 0;
-  onEvent(socket, 'vote', () => true, async (_value, ack) => {
-    ack({ success: true });
-    throw new Error(secret);
-  });
-  handlers.get('vote')({}, () => acknowledgments++);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(acknowledgments, 1);
-
-  log.record(secret);
-  for (let i = 0; i < 1000; i++) log.record('rate_limited');
-  log.eventError(secret);
-  log.flush();
-  log.flush();
-  const records = lines.map(JSON.parse);
-  assert.equal(records.filter(r => r.event === 'activity_summary').length, 1);
-  const summary = records.find(r => r.event === 'activity_summary');
-  assert.equal(summary.counts.rate_limited, 1000);
-  assert.equal(summary.counts.socket_event_error, 4);
-  assert.equal(records.filter(r => r.event === 'socket_event_error').length, 3);
-  assert.ok(!lines.join(' ').includes(secret));
-  assert.ok(!lines.join(' ').includes(socket.id));
-  console.log('ok - synchronous/asynchronous error boundary, single acknowledgment and bounded redacted logs');
-}
-
-async function main() {
-  testSecurityHelpers();
-  testRoomLifecycle();
-  await testErrorHandlingAndLogs();
+test('Socket.IO integration and security regression', { timeout: 60000 }, async t => {
+  PORT = await findAvailablePort();
+  SERVER_URL = `http://127.0.0.1:${PORT}`;
   serverProcess = spawn(process.execPath, ['index.js'], {
-    cwd: 'server',
+    cwd: path.resolve(__dirname, '../../server'),
     env: {
       ...process.env, PORT: String(PORT), NODE_ENV: 'production',
       ADMIN_PASSWORD: 'secret', ADMIN_AUTH_MAX_ATTEMPTS: '2',
@@ -394,18 +272,18 @@ async function main() {
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  await waitForServer();
-  await testOrigin();
-  await testAuthorizationAndRoomFlow();
-  await testAdminRateLimit();
-  await testEventRateLimit();
-  console.log('smoke test passed');
-}
-
-main().catch(error => {
-  console.error(error);
-  process.exitCode = 1;
-}).finally(() => {
-  for (const socket of sockets) socket.close();
-  if (serverProcess) serverProcess.kill();
+  try {
+    await waitForServer();
+    await t.test('Origin policy: polling and WebSocket', testOrigin);
+    await t.test('Room workflow, authorization, voting, quotas and disconnects', testAuthorizationAndRoomFlow);
+    await t.test('Admin authentication rate limit and forged forwarded IP', testAdminRateLimit);
+    await t.test('Unknown event flood and server availability', testEventRateLimit);
+  } finally {
+    for (const socket of sockets) socket.close();
+    if (serverProcess.exitCode === null && serverProcess.signalCode === null && serverProcess.pid) {
+      const exited = once(serverProcess, 'exit');
+      serverProcess.kill();
+      await exited;
+    }
+  }
 });

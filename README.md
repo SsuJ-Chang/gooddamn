@@ -68,7 +68,7 @@
 - `TRUST_PROXY=true` 只可用於受控的反向代理環境。正式 Compose 將 3001、8080 綁定至 localhost，且 Nginx 要以真實來源 IP 覆蓋 `X-Forwarded-For`。
 - 預設資源上限：30 間房、每間最多 10 人、500 條總連線、同 IP 最多 50 條 Socket 連線、同 IP 每分鐘最多建立 5 間房。Socket 事件及握手另有頻率限制。
 - 揭票前只傳送其他成員的已投票狀態，不傳送實際票數；揭票後鎖定該回合的投票。
-- 使用 `npm run test:smoke` 驗證資安及多人投票流程。自動部署只會在 main 的 CI 成功後執行；若需手動觸發部署，請從 main 分支手動執行 CI workflow。
+- 使用 `npm test` 驗證資安及多人投票流程。自動部署只會在 main 的 CI 成功後執行；若需手動觸發部署，請從 main 分支手動執行 CI workflow。
 - Socket API 已加入回合編號與一致的 acknowledgement 格式；前後端必須一起部署，舊版瀏覽器分頁需要重新整理。
 
 ## 🎯 專案結構
