@@ -45,9 +45,8 @@ const io = new Server(server, {
 });
 
 const roomService = createRoomService(io);
-const { rooms, roomBans, getRoom, cleanupRoomBans, removeMember } = roomService;
-const adminService = createAdminService(io, rooms);
-const { adminSessions, adminAuthFailures } = adminService;
+const adminService = createAdminService(io, roomService);
+const { adminSessions } = adminService;
 const onEvent = createEventHandler(adminSessions);
 
 io.on('connection', socket => {
@@ -73,30 +72,27 @@ io.on('connection', socket => {
     next();
   });
 
+  // Register cleanup before handlers, and release connection accounting exactly once.
+  socket.once('disconnect', () => {
+    try {
+      roomService.disconnectMember(socket);
+    } finally {
+      adminSessions.delete(socket.id);
+      socketEvents.delete(socket.id);
+      const remaining = (activeByAddress.get(address) || 1) - 1;
+      if (remaining) activeByAddress.set(address, remaining);
+      else activeByAddress.delete(address);
+    }
+  });
+
   registerRoomHandlers(socket, onEvent, roomService, roomCreations);
   registerAdminHandlers(socket, onEvent, roomService, adminService);
-
-  socket.on('disconnect', () => {
-    const room = rooms.get(socket.data.roomId);
-    if (room) removeMember(room, socket.id);
-    adminSessions.delete(socket.id);
-    socketEvents.delete(socket.id);
-    const remaining = (activeByAddress.get(address) || 1) - 1;
-    if (remaining) activeByAddress.set(address, remaining);
-    else activeByAddress.delete(address);
-  });
 });
 
 setInterval(() => {
   const now = Date.now();
-  for (const id of rooms.keys()) getRoom(id);
-  for (const id of roomBans.keys()) cleanupRoomBans(id, now);
-  for (const [address, entry] of adminAuthFailures) {
-    if (entry.expiresAt <= now) adminAuthFailures.delete(address);
-  }
-  for (const [id, expiresAt] of adminSessions) {
-    if (expiresAt <= now) adminSessions.delete(id);
-  }
+  roomService.cleanup(now);
+  adminService.cleanup(now);
   for (const limiter of [handshakes, ipEvents, socketEvents, roomCreations]) limiter.cleanup(now);
 }, 60000).unref();
 

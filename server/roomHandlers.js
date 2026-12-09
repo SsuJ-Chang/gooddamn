@@ -3,7 +3,7 @@ const { MAX_ROOMS, MAX_USERS, ROOM_DURATION_MS, VOTING_VALUES } = require('./con
 const { normalizeName, respond, reject, roomPayload, roundPayload, namePayload, createPayload, joinPayload, kickPayload } = require('./socketProtocol');
 
 function registerRoomHandlers(socket, onEvent, roomService, roomCreations) {
-  const { rooms, getRoom, roomView, broadcastRoom, addMember, removeMember, kickMember, isRoomBanned } = roomService;
+  const { rooms, getRoom, roomView, broadcastRoom, addMember, removeMember, kickMember, isRoomBanned, cleanupExpiredRooms } = roomService;
   const { address } = socket.data;
 
   onEvent(socket, 'register', namePayload, ({ name }, callback) => {
@@ -30,6 +30,7 @@ function registerRoomHandlers(socket, onEvent, roomService, roomCreations) {
     if (!roomCreations.allow(address, 5, 60000)) {
       return reject(socket, 'createRoom', callback, 'Too many room creations. Try again later.', 'RATE_LIMITED');
     }
+    cleanupExpiredRooms();
     if (rooms.size >= MAX_ROOMS) return reject(socket, 'createRoom', callback, 'Room limit reached.', 'ROOM_LIMIT');
     const id = uuidv4();
     const name = normalizeName(roomName, 'New Room');

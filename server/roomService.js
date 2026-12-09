@@ -39,9 +39,9 @@ function createRoomService(io) {
     console.log(`[Room] Destroyed ${roomId}: ${reason}`);
   }
 
-  function getRoom(roomId) {
+  function getRoom(roomId, now = Date.now()) {
     const room = rooms.get(roomId);
-    if (room && room.expiresAt <= Date.now()) {
+    if (room && room.expiresAt <= now) {
       destroyRoom(roomId, 'Room expired.');
       return undefined;
     }
@@ -55,6 +55,23 @@ function createRoomService(io) {
       if (expiresAt <= now) bans.delete(key);
     }
     if (!bans.size) roomBans.delete(roomId);
+  }
+
+  // Reclaim expired rooms before capacity checks or admin snapshots, not only on the timer.
+  function cleanupExpiredRooms(now = Date.now()) {
+    for (const id of rooms.keys()) getRoom(id, now);
+  }
+
+  function cleanup(now = Date.now()) {
+    cleanupExpiredRooms(now);
+    for (const id of roomBans.keys()) cleanupRoomBans(id, now);
+  }
+
+  function disconnectMember(socket) {
+    const roomId = socket.data.roomId;
+    socket.data.roomId = null;
+    const room = getRoom(roomId);
+    if (room) removeMember(room, socket.id);
   }
 
   function addRoomBan(roomId, name, address) {
@@ -106,7 +123,7 @@ function createRoomService(io) {
     return true;
   }
 
-  return { rooms, roomBans, roomView, broadcastRoom, destroyRoom, getRoom, cleanupRoomBans, isRoomBanned, addMember, removeMember, kickMember };
+  return { rooms, roomView, broadcastRoom, destroyRoom, getRoom, cleanupExpiredRooms, cleanup, disconnectMember, isRoomBanned, addMember, removeMember, kickMember };
 }
 
 module.exports = { createRoomService };
