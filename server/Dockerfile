@@ -9,7 +9,7 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 
 # Copy source code
-COPY --chown=node:node index.js security.js ./
+COPY --chown=node:node index.js security.js config.js socketProtocol.js eventHandler.js roomService.js adminService.js roomHandlers.js adminHandlers.js ./
 COPY --chown=node:node votingPatterns ./votingPatterns
 
 USER node
