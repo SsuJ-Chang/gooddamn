@@ -18,6 +18,7 @@ export function RoomGuardPage() {
   const clearRoomCheck = useStore((state) => state.clearRoomCheck);
   const error = useStore((state) => state.error);
   const clearError = useStore((state) => state.clearError);
+  const roomCheckId = useStore((state) => state.roomCheckId);
 
   useEffect(() => {
     // 1. 如果 store 已經有這個房間且名字已填，直接過
@@ -26,22 +27,23 @@ export function RoomGuardPage() {
     }
 
     // 2. 如果 store 的房間不對或是根本沒房間，發起檢查
-    if (!room || room.id !== roomId) {
+    if (!error && (!room || room.id !== roomId)) {
       checkRoom(roomId);
     }
 
     return () => {
       // 離開頁面時清理狀態是好習慣，但要注意不要影響正在運行的 socket
     };
-  }, [roomId, room, name, checkRoom]);
+  }, [roomId, room, name, checkRoom, error]);
 
   // 監聽檢查結果
   useEffect(() => {
     if (roomExists === false) {
       // 房間不存在
       console.log('[RoomGuard] Room not found');
-    } else if (roomExists === true && !name) {
-      // 房間存在但沒名字，導向首頁填寫名字
+    } else if (roomExists === true && roomCheckId === roomId && !error &&
+        (!room || room.id !== roomId)) {
+      // 房間存在但尚未加入，導向首頁確認加入資料
       navigate('/', {
         state: {
           roomId,
@@ -49,10 +51,20 @@ export function RoomGuardPage() {
         }
       });
     }
-  }, [roomExists, name, roomId, roomCheckData, navigate]);
+  }, [roomExists, roomCheckId, roomId, room, error, roomCheckData, navigate]);
+
+  // An operation rejected by the server must not eject an existing member.
+  if (room && room.id === roomId && name) {
+    return (
+      <>
+        {error && <Toast message={error.message} type="error" onClose={clearError} />}
+        <RoomPage />
+      </>
+    );
+  }
 
   // 處理錯誤
-  if (roomExists === false) {
+  if (roomCheckId === roomId && roomExists === false) {
     return (
       <div className="flex flex-col items-center">
         <Toast
@@ -92,11 +104,6 @@ export function RoomGuardPage() {
   // 載入中
   if (roomCheckLoading || (!room && roomExists === null)) {
     return <Loading message="Checking room availability..." />;
-  }
-
-  // 進入房間
-  if (room && room.id === roomId && name) {
-    return <RoomPage />;
   }
 
   // 預設

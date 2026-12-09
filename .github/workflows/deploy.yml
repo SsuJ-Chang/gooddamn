@@ -1,28 +1,50 @@
 name: Deploy to Lightsail
 
 on:
-  push:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
     branches:
       - main
-  workflow_dispatch:  # 允許手動觸發
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-lightsail
+  cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    env:
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
     
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
-
       - name: Deploy to Lightsail via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.LIGHTSAIL_HOST }}
           username: ${{ secrets.LIGHTSAIL_USERNAME }}
           key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          envs: DEPLOY_SHA
           script: |
+            set -eu
             cd ~/gooddamn
-            git pull origin main
-            docker compose -f docker-compose.prod.yml down
-            docker compose -f docker-compose.prod.yml up -d --build
+            git fetch origin main
+            # Deploy only the revision whose CI actually passed.
+            if [ "$(git rev-parse origin/main)" != "$DEPLOY_SHA" ]; then
+              echo "Skipping superseded revision."
+              exit 0
+            fi
+            git merge --ff-only "$DEPLOY_SHA"
+            test "$(git rev-parse HEAD)" = "$DEPLOY_SHA"
+            docker compose -f docker-compose.prod.yml build
+            docker compose -f docker-compose.prod.yml run --rm --no-deps backend node index.js --check-config
+            docker compose -f docker-compose.prod.yml up -d --wait
             echo "✅ Deployment completed at $(date)"

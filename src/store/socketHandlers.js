@@ -14,15 +14,29 @@ export const initSocketHandlers = (storeActions) => {
   });
 
   socket.on('disconnect', () => {
-    set({ isConnected: false, adminIsAuthenticated: false });
+    set(state => ({
+      isConnected: false,
+      clientId: null,
+      adminIsAuthenticated: false,
+      adminData: null,
+      room: null,
+      leavingRoomId: null,
+      roomExists: null,
+      roomCheckId: null,
+      roomCheckData: null,
+      roomCheckLoading: false,
+      error: state.error || (state.room ? { message: 'Connection lost. Please rejoin the room.' } : null),
+    }));
   });
 
   socket.on('roomStateUpdated', (roomData) => {
+    if (get().leavingRoomId === roomData.id) return;
     console.log('[Socket] roomStateUpdated:', roomData?.id);
-    set({ room: roomData, error: null });
+    set({ room: roomData, roomCheckId: roomData.id, roomExists: true, roomCheckLoading: false, error: null });
   });
 
-  socket.on('roomCheckResult', ({ exists, roomData }) => {
+  socket.on('roomCheckResult', ({ roomId, exists, roomData }) => {
+    if (get().roomCheckId !== roomId) return;
     set({ 
       roomExists: exists, 
       roomCheckLoading: false,
@@ -31,7 +45,7 @@ export const initSocketHandlers = (storeActions) => {
   });
 
   socket.on('adminDataUpdated', (adminData) => {
-    set({ adminData });
+    if (get().adminIsAuthenticated) set({ adminData });
   });
 
   socket.on('adminAuthResult', ({ success, locked, attempts, maxAttempts, message }) => {
@@ -41,11 +55,19 @@ export const initSocketHandlers = (storeActions) => {
 
     set({
       adminIsAuthenticated: success,
+      ...(success ? {} : { adminData: null }),
       adminAuthError: success ? null : (message || authError),
       adminAuthAttempts: success ? 0 : (attempts || 0),
       adminAuthMaxAttempts: maxAttempts || null,
     });
-    if (success) socket.emit('adminGetData');
+    if (success) get().fetchAdminData();
+  });
+
+  socket.on('adminError', ({ code, message }) => {
+    set({
+      adminAuthError: message,
+      ...(code === 'UNAUTHORIZED' ? { adminIsAuthenticated: false, adminData: null } : {}),
+    });
   });
 
   socket.on('roomError', (errorData) => {
@@ -54,7 +76,7 @@ export const initSocketHandlers = (storeActions) => {
   });
 
   socket.on('roomExpired', (data) => {
-    set({ room: null, error: data });
+    if (get().room?.id === data.roomId) set({ room: null, error: data });
   });
 
   socket.on('kicked', () => {

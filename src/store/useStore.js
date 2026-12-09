@@ -27,10 +27,12 @@ export const useStore = create((set, get) => ({
   isSocketInitialized: false,
   name: null,
   room: null,
+  leavingRoomId: null,
   clientId: null,
   error: null,
   roomExists: null,
   roomCheckLoading: false,
+  roomCheckId: null,
   roomCheckData: null,
   adminData: null,
   adminIsAuthenticated: false,
@@ -50,7 +52,14 @@ export const useStore = create((set, get) => ({
   emitWhenConnected: async (event, payload, callback) => {
     get().connect();
     await waitForSocketConnection();
-    socket.emit(event, payload, callback);
+    const response = await socket.timeout(SOCKET_OPERATION_TIMEOUT_MS).emitWithAck(event, payload);
+    if (!response?.success && (event !== 'adminAuth' || response?.code)) {
+      const error = new Error(response?.message || 'Operation failed. Please try again.');
+      error.code = response?.code;
+      throw error;
+    }
+    if (callback) callback(response);
+    return response;
   },
 
   setName: (name) => {
@@ -75,18 +84,26 @@ export const useStore = create((set, get) => ({
     });
   },
 
-  leaveRoom: () => {
+  leaveRoom: async () => {
     const { room } = get();
     if (room) {
-      get().emitWhenConnected('leaveRoom', { roomId: room.id }).catch(() => {});
-      set({ room: null });
+      set({ room: null, leavingRoomId: room.id, roomExists: null, roomCheckId: null, roomCheckData: null, roomCheckLoading: false });
+      try {
+        if (socket.connected) await get().emitWhenConnected('leaveRoom', { roomId: room.id });
+      } catch (error) {
+        // If the server did not acknowledge leaving, end the connection so
+        // its disconnect handler can safely remove the previous membership.
+        if (error.code !== 'FORBIDDEN') socket.disconnect();
+      } finally {
+        if (get().leavingRoomId === room.id) set({ leavingRoomId: null });
+      }
     }
   },
 
   vote: (value) => {
     const { room } = get();
     if (room) {
-      get().emitWhenConnected('vote', { roomId: room.id, vote: value }).catch((error) => {
+      get().emitWhenConnected('vote', { roomId: room.id, roundId: room.roundId, vote: value }).catch((error) => {
         set({ error: { message: error.message } });
       });
     }
@@ -95,7 +112,7 @@ export const useStore = create((set, get) => ({
   showVotes: () => {
     const { room } = get();
     if (room) {
-      get().emitWhenConnected('showVotes', { roomId: room.id }).catch((error) => {
+      get().emitWhenConnected('showVotes', { roomId: room.id, roundId: room.roundId }).catch((error) => {
         set({ error: { message: error.message } });
       });
     }
@@ -104,15 +121,16 @@ export const useStore = create((set, get) => ({
   resetVotes: () => {
     const { room } = get();
     if (room) {
-      get().emitWhenConnected('resetVotes', { roomId: room.id }).catch((error) => {
+      get().emitWhenConnected('resetVotes', { roomId: room.id, roundId: room.roundId }).catch((error) => {
         set({ error: { message: error.message } });
       });
     }
   },
 
   checkRoom: (roomId) => {
-    set({ roomCheckLoading: true, roomExists: null, roomCheckData: null });
+    set({ roomCheckId: roomId, roomCheckLoading: true, roomExists: null, roomCheckData: null });
     get().emitWhenConnected('checkRoom', { roomId }).catch((error) => {
+      if (get().roomCheckId !== roomId) return;
       set({
         roomCheckLoading: false,
         error: { message: error.message },
@@ -121,7 +139,7 @@ export const useStore = create((set, get) => ({
   },
 
   clearRoomCheck: () => {
-    set({ roomExists: null, roomCheckLoading: false, roomCheckData: null });
+    set({ roomCheckId: null, roomExists: null, roomCheckLoading: false, roomCheckData: null });
   },
 
   clearError: () => {
@@ -144,12 +162,20 @@ export const useStore = create((set, get) => ({
   adminAuth: (password) => {
     set({ adminAuthError: null });
     get().emitWhenConnected('adminAuth', { password }).catch((error) => {
-      set({ adminAuthError: error.message });
+      set({ adminIsAuthenticated: false, adminData: null, adminAuthError: error.message });
     });
   },
 
   fetchAdminData: () => {
-    get().emitWhenConnected('adminGetData').catch(() => {});
+    get().emitWhenConnected('adminGetData').catch((error) => {
+      set({ adminIsAuthenticated: false, adminData: null, adminAuthError: error.message });
+    });
+  },
+
+  adminLogout: () => {
+    // Clear sensitive state even if the connection has already been closed.
+    set({ adminIsAuthenticated: false, adminData: null, adminAuthError: null });
+    if (socket.connected) get().emitWhenConnected('adminLogout').catch(() => socket.disconnect());
   },
 
   adminDeleteRoom: (roomId) => {

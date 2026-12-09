@@ -60,6 +60,17 @@
 *   討論結束後，點擊 **New Round** 清空票數開始下一輪。
 *   若有人員誤入，點擊成員卡片右上角的 **X** 即可將其移出。
 
+## 🔒 安全設定與部署
+
+- 本機開發建議使用 Node.js 24 LTS。執行 `npm ci`、`npm --prefix server ci` 安裝依賴。
+- 參考 `server/.env.example` 建立 `server/.env`。正式環境必須設定實際網站的 `CLIENT_ORIGIN`（含協定，例如 `https://example.com`）；缺少設定時後端會拒絕啟動。
+- `ADMIN_PASSWORD` 必須是獨立且高強度的密碼。未設定時不開放管理員登入。管理員登入有效期為 30 分鐘。
+- `TRUST_PROXY=true` 只可用於受控的反向代理環境。正式 Compose 將 3001、8080 綁定至 localhost，且 Nginx 要以真實來源 IP 覆蓋 `X-Forwarded-For`。
+- 預設資源上限：30 間房、每間最多 10 人、500 條總連線、同 IP 最多 50 條 Socket 連線、同 IP 每分鐘最多建立 5 間房。Socket 事件及握手另有頻率限制。
+- 揭票前只傳送其他成員的已投票狀態，不傳送實際票數；揭票後鎖定該回合的投票。
+- 使用 `npm run test:smoke` 驗證資安及多人投票流程。自動部署只會在 main 的 CI 成功後執行；若需手動觸發部署，請從 main 分支手動執行 CI workflow。
+- Socket API 已加入回合編號與一致的 acknowledgement 格式；前後端必須一起部署，舊版瀏覽器分頁需要重新整理。
+
 ## 🎯 專案結構
 
 ```

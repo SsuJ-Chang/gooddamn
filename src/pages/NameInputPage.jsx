@@ -40,6 +40,7 @@ export function NameInputPage() {
   const setName = useStore((state) => state.setName);
   const createRoom = useStore((state) => state.createRoom);
   const joinRoom = useStore((state) => state.joinRoom);
+  const leaveRoom = useStore((state) => state.leaveRoom);
   const room = useStore((state) => state.room);
   const error = useStore((state) => state.error);
   const clearError = useStore((state) => state.clearError);
@@ -104,7 +105,7 @@ export function NameInputPage() {
   /**
    * 處理表單提交
    */
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (isLoading) return;
 
@@ -112,8 +113,9 @@ export function NameInputPage() {
     if (!trimmedName) return;
 
     // 設定名字到 store
-    setName(trimmedName);
     setIsLoading(true);
+    if (isJoinMode && room && room.id !== roomId) await leaveRoom();
+    setName(trimmedName);
 
     if (isJoinMode) {
       // 加入房間模式：直接加入指定的房間
@@ -154,6 +156,7 @@ export function NameInputPage() {
             value={localName}
             onChange={(e) => setLocalName(e.target.value)}
             placeholder="Enter your name"
+            maxLength={20}
             className="rounded-md border-2 border-bg-tertiary bg-bg-tertiary px-4 py-2.5 sm:py-3 text-lg text-text-primary placeholder-text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary w-full"
             style={{ backgroundColor: 'var(--color-bg-tertiary)' }}
             required
@@ -170,6 +173,7 @@ export function NameInputPage() {
                 value={localRoomName}
                 onChange={(e) => setLocalRoomName(e.target.value)}
                 placeholder="Room name (Optional)"
+                maxLength={20}
                 className="rounded-md border-2 border-bg-tertiary bg-bg-tertiary px-4 py-2.5 sm:py-3 text-lg text-text-primary placeholder-text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary w-full"
                 style={{ backgroundColor: 'var(--color-bg-tertiary)' }}
               />

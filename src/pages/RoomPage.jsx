@@ -49,7 +49,7 @@ export function RoomPage() {
   const voteValues = room.votingValues || [];
 
   // 計算已投票的人數（用於手機版 Header 顯示）
-  const votedCount = users.filter((u) => u.vote !== null).length;
+  const votedCount = users.filter((u) => u.hasVoted).length;
 
   // 計算哪個投票值應該被凸顯（最多票的選項）
   // 最高票平手時，取點數最大的選項；全部不同則不凸顯
