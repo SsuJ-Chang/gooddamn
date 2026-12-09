@@ -1,5 +1,5 @@
 # Build stage
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 
 WORKDIR /app
 
@@ -9,11 +9,11 @@ COPY package*.json ./
 # Install dependencies
 RUN npm ci
 
-# Copy environment file for Docker
-COPY .env.docker .env.production
-
 # Copy source code
-COPY . .
+COPY .env.docker .env.production
+COPY index.html vite.config.js postcss.config.js ./
+COPY src ./src
+COPY public ./public
 
 # Build the application
 RUN npm run build

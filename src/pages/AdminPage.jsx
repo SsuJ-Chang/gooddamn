@@ -15,6 +15,7 @@ export function AdminPage() {
   const isAuthenticated = useStore((state) => state.adminIsAuthenticated);
   const authError = useStore((state) => state.adminAuthError);
   const authenticate = useStore((state) => state.adminAuth);
+  const logout = useStore((state) => state.adminLogout);
 
   const connect = useStore((state) => state.connect);
   const isConnected = useStore((state) => state.isConnected);
@@ -30,6 +31,7 @@ export function AdminPage() {
   const handleLogin = (e) => {
     e.preventDefault();
     authenticate(password);
+    setPassword('');
   };
 
   useEffect(() => {
@@ -136,6 +138,9 @@ export function AdminPage() {
           <h1 className="text-3xl font-bold text-red-400 flex items-center gap-2">🔥 God Mode</h1>
 
           <div className="flex items-center gap-6 text-text-muted">
+            <button onClick={logout} className="rounded bg-bg-tertiary px-3 py-2 text-sm hover:bg-bg-card-hover">
+              Logout
+            </button>
             <div className="flex items-center gap-2" title={`Rooms: ${roomIds.length}/30`}>
               <FiHome className="text-xl" />
               <span className="font-mono text-sm">({roomIds.length}/30)</span>
@@ -146,6 +151,8 @@ export function AdminPage() {
             </div>
           </div>
         </div>
+
+        {authError && <p role="alert" className="mb-4 text-red-400">{authError}</p>}
 
         <div className="flex flex-wrap items-center gap-3 mb-8 p-4 bg-bg-secondary/50 rounded-xl border border-white/5">
           <button

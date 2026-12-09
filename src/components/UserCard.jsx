@@ -18,7 +18,7 @@ import { FaCrown } from 'react-icons/fa';
  */
 export function UserCard({ user, isCurrentUser, isHost = false, votesVisible, isHighlighted = false, isViewerHost = false, onKick }) {
   // 衍生布林值，用於輕鬆檢查使用者是否已提交投票
-  const hasVoted = user.vote !== null;
+  const hasVoted = user.hasVoted;
 
   return (
     // 卡片的主要容器 - 響應式高度和樣式

@@ -1,4 +1,4 @@
-FROM node:20-alpine
+FROM node:24-alpine
 
 WORKDIR /app
 
@@ -6,10 +6,13 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install production dependencies only
-RUN npm ci --only=production
+RUN npm ci --omit=dev
 
 # Copy source code
-COPY . .
+COPY --chown=node:node index.js security.js ./
+COPY --chown=node:node votingPatterns ./votingPatterns
+
+USER node
 
 # Expose port 3001
 EXPOSE 3001
