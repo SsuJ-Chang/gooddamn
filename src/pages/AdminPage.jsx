@@ -45,6 +45,11 @@ export function AdminPage() {
     }
   }, [fetchAdminData, isAuthenticated, isConnected, connect]);
 
+  useEffect(() => () => {
+    const state = useStore.getState();
+    if (state.adminIsAuthenticated || state.adminAuthPending) state.adminLogout();
+  }, []);
+
   // 4. Helper Functions
   const toggleRoom = (roomId) => {
     const newSelected = new Set(selectedRooms);

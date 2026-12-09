@@ -8,7 +8,10 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test:smoke": "node scripts/smoke-test.cjs"
+    "test:smoke": "npm test",
+    "test": "npm run test:unit && npm run test:integration",
+    "test:unit": "node --test tests/unit/*.test.cjs",
+    "test:integration": "node --test tests/integration/*.test.cjs"
   },
   "dependencies": {
     "qrcode.react": "^4.2.0",

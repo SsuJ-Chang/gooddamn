@@ -1,28 +1,43 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { io } = require('socket.io-client');
-const { getClientAddress, RateLimiter } = require('../server/security');
+const { test } = require('node:test');
+const net = require('node:net');
+const path = require('node:path');
+const { once } = require('node:events');
 
-const PORT = 3101;
-const SERVER_URL = `http://127.0.0.1:${PORT}`;
+let PORT;
+let SERVER_URL;
 const ALLOWED_ORIGIN = 'https://gooddamn.test';
 const BLOCKED_ORIGIN = 'https://blocked.test';
 const EXPECTED_VOTES = ['1', '2', '3', '5', '8', '13', '20', '?'];
 const sockets = new Set();
 let serverProcess;
 
+async function findAvailablePort() {
+  const listener = net.createServer();
+  listener.listen(0, '127.0.0.1');
+  await once(listener, 'listening');
+  const port = listener.address().port;
+  await new Promise((resolve, reject) => listener.close(error => error ? reject(error) : resolve()));
+  return port;
+}
+
 function waitForServer() {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error('Server did not start in time')), 10000);
+    let startupOutput = '';
     serverProcess.stdout.on('data', chunk => {
       const output = chunk.toString();
       process.stdout.write(output);
-      if (output.includes(`SERVER RUNNING ON PORT ${PORT}`)) {
+      startupOutput = (startupOutput + output).slice(-4096);
+      if (startupOutput.includes(`SERVER RUNNING ON PORT ${PORT}`)) {
         clearTimeout(timeout);
         resolve();
       }
     });
     serverProcess.stderr.on('data', chunk => process.stderr.write(chunk.toString()));
+    serverProcess.once('error', error => { clearTimeout(timeout); reject(error); });
     serverProcess.once('exit', code => {
       clearTimeout(timeout);
       reject(new Error(`Server exited with code ${code}`));
@@ -85,21 +100,6 @@ async function createRoom(socket, name, maxUsers = 10) {
   const room = await update;
   assert.equal(room.id, result.roomId);
   return room;
-}
-
-function testSecurityHelpers() {
-  const req = { socket: { remoteAddress: '::ffff:127.0.0.1' },
-    headers: { 'x-forwarded-for': '198.51.100.10, 203.0.113.20' } };
-  assert.equal(getClientAddress(req, false), '127.0.0.1');
-  assert.equal(getClientAddress(req, true), '203.0.113.20');
-  assert.equal(getClientAddress({ ...req, headers: { 'x-forwarded-for': 'invalid' } }, true), '127.0.0.1');
-  const limiter = new RateLimiter(1);
-  assert.equal(limiter.allow('a', 2, 1000, 0), true);
-  assert.equal(limiter.allow('a', 2, 1000, 1), true);
-  assert.equal(limiter.allow('a', 2, 1000, 2), false);
-  assert.equal(limiter.allow('b', 2, 1000, 2), false);
-  assert.equal(limiter.allow('b', 2, 1000, 1001), true);
-  console.log('ok - trusted proxy and bounded rate limiter');
 }
 
 async function testOrigin() {
@@ -218,7 +218,16 @@ async function testAuthorizationAndRoomFlow() {
   console.log('ok - malformed events and inherited object keys do not crash server');
 
   // Two rooms were already created from this IP; three more are allowed.
-  for (let i = 0; i < 3; i++) {
+  const departing = await connectSocket();
+  const transferable = await createRoom(departing, 'Disconnect owner');
+  await ok(guest, 'joinRoom', { roomId: transferable.id });
+  const transferred = waitEvent(guest, 'roomStateUpdated', r => r.owner === guest.id);
+  departing.close();
+  assert.equal(Object.keys((await transferred).users).length, 1);
+  await ok(guest, 'leaveRoom', { roomId: transferable.id });
+  assert.equal((await ok(guest, 'checkRoom', { roomId: transferable.id })).exists, false);
+  console.log('ok - real socket disconnect transfers ownership and empty room is reclaimed');
+  for (let i = 0; i < 2; i++) {
     const created = await createRoom(guest, `Rate limit ${i}`);
     await ok(guest, 'leaveRoom', { roomId: created.id });
   }
@@ -251,10 +260,11 @@ async function testEventRateLimit() {
   console.log('ok - unknown event flood is rate limited without stopping server');
 }
 
-async function main() {
-  testSecurityHelpers();
+test('Socket.IO integration and security regression', { timeout: 60000 }, async t => {
+  PORT = await findAvailablePort();
+  SERVER_URL = `http://127.0.0.1:${PORT}`;
   serverProcess = spawn(process.execPath, ['index.js'], {
-    cwd: 'server',
+    cwd: path.resolve(__dirname, '../../server'),
     env: {
       ...process.env, PORT: String(PORT), NODE_ENV: 'production',
       ADMIN_PASSWORD: 'secret', ADMIN_AUTH_MAX_ATTEMPTS: '2',
@@ -262,18 +272,18 @@ async function main() {
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  await waitForServer();
-  await testOrigin();
-  await testAuthorizationAndRoomFlow();
-  await testAdminRateLimit();
-  await testEventRateLimit();
-  console.log('smoke test passed');
-}
-
-main().catch(error => {
-  console.error(error);
-  process.exitCode = 1;
-}).finally(() => {
-  for (const socket of sockets) socket.close();
-  if (serverProcess) serverProcess.kill();
+  try {
+    await waitForServer();
+    await t.test('Origin policy: polling and WebSocket', testOrigin);
+    await t.test('Room workflow, authorization, voting, quotas and disconnects', testAuthorizationAndRoomFlow);
+    await t.test('Admin authentication rate limit and forged forwarded IP', testAdminRateLimit);
+    await t.test('Unknown event flood and server availability', testEventRateLimit);
+  } finally {
+    for (const socket of sockets) socket.close();
+    if (serverProcess.exitCode === null && serverProcess.signalCode === null && serverProcess.pid) {
+      const exited = once(serverProcess, 'exit');
+      serverProcess.kill();
+      await exited;
+    }
+  }
 });

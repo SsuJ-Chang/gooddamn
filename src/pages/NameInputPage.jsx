@@ -82,26 +82,6 @@ export function NameInputPage() {
     }
   }, [error, clearError, isJoinMode, navigate]);
 
-  // Timeout Safety Net: 防止 Loading 狀態卡死
-  useEffect(() => {
-    let timer;
-    if (isLoading) {
-      timer = setTimeout(() => {
-        console.log('[NameInputPage] Operation timed out');
-        setIsLoading(false);
-
-        const timeoutMsg = 'Connection timed out. Please try again.';
-
-        if (isJoinMode) {
-          navigate('/', { state: { error: timeoutMsg } });
-        } else {
-          setToastMessage(timeoutMsg);
-        }
-      }, 5000); // 5秒超時
-    }
-    return () => clearTimeout(timer);
-  }, [isLoading, isJoinMode, navigate]);
-
   /**
    * 處理表單提交
    */

@@ -27,7 +27,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['server/**/*.js'],
+    files: ['server/**/*.js', 'tests/**/*.cjs'],
     extends: [
       js.configs.recommended,
     ],
