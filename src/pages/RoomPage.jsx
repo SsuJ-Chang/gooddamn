@@ -52,7 +52,7 @@ export function RoomPage() {
   const votedCount = users.filter((u) => u.vote !== null).length;
 
   // 計算哪個投票值應該被凸顯（最多票的選項）
-  // 只有在有明確獲勝者時才凸顯（沒有平手）
+  // 最高票平手時，取點數最大的選項；全部不同則不凸顯
   const calculateMostVotedValue = () => {
     if (!room.votesVisible) return null;
 
@@ -75,12 +75,14 @@ export function RoomPage() {
 
     // 找出最大票數
     const maxCount = Math.max(...Object.values(voteCounts));
+    if (maxCount === 1) return null;
 
     // 找出所有具有最大票數的值
     const mostVotedValues = voteValues.filter(v => voteCounts[v] === maxCount);
 
-    // 只有在有唯一獲勝者時才凸顯（沒有平手）
-    return mostVotedValues.length === 1 ? mostVotedValues[0] : null;
+    return mostVotedValues.reduce((winner, value) => (
+      Number(value) > Number(winner) ? value : winner
+    ));
   };
 
   const highlightValue = calculateMostVotedValue();
