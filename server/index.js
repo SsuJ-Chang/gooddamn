@@ -1,3 +1,4 @@
+const { logger } = require('./logger');
 const express = require('express');
 const http = require('node:http');
 const { Server } = require('socket.io');
@@ -11,7 +12,7 @@ const { registerRoomHandlers } = require('./roomHandlers');
 const { registerAdminHandlers } = require('./adminHandlers');
 
 if (process.argv.includes('--check-config')) {
-  console.log('Server configuration valid.');
+  logger.configValid();
   process.exit(0);
 }
 
@@ -32,15 +33,24 @@ const io = new Server(server, {
   cors: {
     origin: (origin, callback) => {
       if (isAllowedOrigin(origin)) callback(null, true);
-      else callback(new Error('Origin not allowed'));
+      else {
+        logger.record('origin_rejected');
+        callback(new Error('Origin not allowed'));
+      }
     },
     methods: ['GET', 'POST'],
   },
   allowRequest: (req, callback) => {
     const address = getClientAddress(req, TRUST_PROXY);
-    callback(null, isAllowedOrigin(req.headers.origin) &&
-      io.engine.clientsCount < MAX_CONNECTIONS &&
-      handshakes.allow(address, 80, 60000));
+    if (!isAllowedOrigin(req.headers.origin)) {
+      logger.record('origin_rejected');
+      return callback(null, false);
+    }
+    if (io.engine.clientsCount >= MAX_CONNECTIONS || !handshakes.allow(address, 80, 60000)) {
+      logger.record('handshake_limited');
+      return callback(null, false);
+    }
+    callback(null, true);
   },
 });
 
@@ -54,11 +64,13 @@ io.on('connection', socket => {
   const address = socket.data.address;
   const count = activeByAddress.get(address) || 0;
   if (count >= MAX_CONNECTIONS_PER_IP || io.sockets.sockets.size > MAX_CONNECTIONS) {
+    logger.record('connection_rejected');
     socket.disconnect(true);
     return;
   }
   activeByAddress.set(address, count + 1);
   socket.data.roomId = null;
+  socket.on('error', () => logger.record('socket_error'));
 
   // Count every application packet, including unknown event names.
   socket.use(([event, ...args], next) => {
@@ -76,6 +88,8 @@ io.on('connection', socket => {
   socket.once('disconnect', () => {
     try {
       roomService.disconnectMember(socket);
+    } catch {
+      logger.record('disconnect_error');
     } finally {
       adminSessions.delete(socket.id);
       socketEvents.delete(socket.id);
@@ -94,8 +108,9 @@ setInterval(() => {
   roomService.cleanup(now);
   adminService.cleanup(now);
   for (const limiter of [handshakes, ipEvents, socketEvents, roomCreations]) limiter.cleanup(now);
+  logger.flush();
 }, 60000).unref();
 
 server.listen(PORT, () => {
-  console.log(`SERVER RUNNING ON PORT ${PORT}`);
+  logger.started(PORT);
 });

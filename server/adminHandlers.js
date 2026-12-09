@@ -1,3 +1,4 @@
+const { logger } = require('./logger');
 const { ADMIN_SESSION_MS, ADMIN_AUTH_MAX_ATTEMPTS, ADMIN_AUTH_COOLDOWN_MS } = require('./config');
 const { isPayload, isText } = require('./security');
 const { respond, reject, emptyPayload, roomPayload, adminUserPayload } = require('./socketProtocol');
@@ -25,6 +26,8 @@ function registerAdminHandlers(socket, onEvent, roomService, adminService) {
       adminAuthFailures.set(address, { attempts, lockedUntil, expiresAt: now + ADMIN_AUTH_COOLDOWN_MS });
       result = { success: false, attempts, locked: Boolean(lockedUntil), retryAfterMs: lockedUntil ? ADMIN_AUTH_COOLDOWN_MS : 0 };
     }
+    logger.record(result.success ? 'admin_auth_success' :
+      result.locked ? 'admin_auth_locked' : 'admin_auth_failure');
     result.maxAttempts = ADMIN_AUTH_MAX_ATTEMPTS;
     socket.emit('adminAuthResult', result);
     respond(callback, result);

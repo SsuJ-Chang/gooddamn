@@ -1,3 +1,4 @@
+const { logger } = require('./logger');
 const { MAX_USERS } = require('./config');
 const { isRoomId, isUserId, isText, isPayload, optional, validRound } = require('./security');
 
@@ -11,6 +12,13 @@ const respond = (callback, response) => {
 };
 
 function reject(socket, event, callback, message, code = 'INVALID_REQUEST') {
+  const categories = {
+    INVALID_REQUEST: 'invalid_request',
+    FORBIDDEN: 'forbidden',
+    UNAUTHORIZED: 'unauthorized',
+    RATE_LIMITED: 'rate_limited',
+  };
+  logger.record(categories[code]);
   const response = { success: false, code, message };
   if (callback) respond(callback, response);
   else socket.emit(event.startsWith('admin') ? 'adminError' : 'roomError', response);

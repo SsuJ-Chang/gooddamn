@@ -1,3 +1,4 @@
+const { logger } = require('./logger');
 const { BAN_DURATION_MS, VOTING_VALUES } = require('./config');
 
 function createRoomService(io) {
@@ -36,7 +37,13 @@ function createRoomService(io) {
         member.emit('roomExpired', { roomId, message: reason });
       }
     }
-    console.log(`[Room] Destroyed ${roomId}: ${reason}`);
+    const categories = {
+      'Room expired.': 'room_expired',
+      'Room empty.': 'room_empty',
+      'God closed room.': 'room_admin_closed',
+      'Server reset.': 'room_reset',
+    };
+    logger.record(categories[reason] || 'room_closed');
   }
 
   function getRoom(roomId, now = Date.now()) {

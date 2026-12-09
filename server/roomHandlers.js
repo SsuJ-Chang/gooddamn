@@ -1,3 +1,4 @@
+const { logger } = require('./logger');
 const { v4: uuidv4 } = require('uuid');
 const { MAX_ROOMS, MAX_USERS, ROOM_DURATION_MS, VOTING_VALUES } = require('./config');
 const { normalizeName, respond, reject, roomPayload, roundPayload, namePayload, createPayload, joinPayload, kickPayload } = require('./socketProtocol');
@@ -47,6 +48,7 @@ function registerRoomHandlers(socket, onEvent, roomService, roomCreations) {
     // consume an empty room slot.
     addMember(room, socket);
     rooms.set(id, room);
+    logger.record('room_created');
     broadcastRoom(room);
     respond(callback, { success: true, roomId: id });
   });
