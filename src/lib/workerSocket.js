@@ -1,4 +1,5 @@
 import { JOIN_RESERVATION_MS, MEMBER_RECONNECT_MS } from './workerRoomTiming.js';
+import { createWorkerAdmin } from './workerAdmin.js';
 
 const VERSION = 1;
 const SOCKET_TIMEOUT = 5000;
@@ -7,6 +8,7 @@ const lostConnection = () => new Error('Connection lost. Please try again.');
 
 export function createWorkerSocket() {
   const listeners = new Map();
+  const adminRequest = createWorkerAdmin();
   let connected = false;
   let session;
   let wire;
@@ -245,9 +247,7 @@ export function createWorkerSocket() {
         throw error;
       }
     }
-    if (type.startsWith('admin')) {
-      return { success: false, code: 'UNAVAILABLE', message: 'Administration is not available on Workers yet.' };
-    }
+    if (type.startsWith('admin')) return adminRequest(type, payload, timeout);
     const current = wire;
     try {
       const result = await send(current, type, payload, timeout);

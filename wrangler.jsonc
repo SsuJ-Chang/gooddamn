@@ -32,6 +32,9 @@
     },
     "production": {
       "name": "gooddamn-production",
+      "vars": {
+        "CLIENT_ORIGIN": "https://gooddamn.rj-tw.com"
+      },
       "durable_objects": {
         "bindings": [
           { "name": "ROOMS", "class_name": "RoomDurableObject" },

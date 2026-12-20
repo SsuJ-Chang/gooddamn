@@ -10,6 +10,20 @@ export function createClientStore(socket, timeoutMs = 5000) {
   let pendingRoomCheck;
   let pendingRoomAction;
   let pendingAdminFetch;
+  function performAdminAction(event, payload) {
+    if (!store.getState().adminIsAuthenticated) return;
+    const generation = authGeneration;
+    return store.getState().emitWhenConnected(event, payload).then(() => {
+      if (generation === authGeneration) store.getState().fetchAdminData();
+    }).catch(error => {
+      if (generation !== authGeneration) return;
+      store.setState({
+        adminAuthError: error.message,
+        ...(error.code === 'UNAUTHORIZED' ? { adminIsAuthenticated: false, adminData: null } : {}),
+      });
+      if (error.code === 'ADMIN_PARTIAL') store.getState().fetchAdminData();
+    });
+  }
   const store = create((set, get) => ({
     isConnected: false,
     isReconnecting: false,
@@ -200,9 +214,14 @@ export function createClientStore(socket, timeoutMs = 5000) {
       if (!get().adminIsAuthenticated || !socket.connected) return;
       if (pendingAdminFetch) return pendingAdminFetch;
       const generation = authGeneration;
-      pendingAdminFetch = get().emitWhenConnected('adminGetData').catch(error => {
+      pendingAdminFetch = get().emitWhenConnected('adminGetData').then(response => {
+        if (generation === authGeneration && response.adminData) set({ adminData: response.adminData });
+      }).catch(error => {
         if (generation !== authGeneration) return;
-        set({ adminIsAuthenticated: false, adminData: null, adminAuthError: error.message });
+        set({
+          adminAuthError: error.message,
+          ...(error.code === 'UNAVAILABLE' ? {} : { adminIsAuthenticated: false, adminData: null }),
+        });
       }).finally(() => {
         if (generation === authGeneration) pendingAdminFetch = undefined;
       });
@@ -218,26 +237,9 @@ export function createClientStore(socket, timeoutMs = 5000) {
       socket.disconnect();
     },
 
-    adminDeleteRoom: (roomId) => {
-      if (!get().adminIsAuthenticated) return;
-      get().emitWhenConnected('adminDeleteRoom', { roomId }).catch((error) => {
-        set({ adminAuthError: error.message });
-      });
-    },
-
-    adminDeleteUser: (roomId, userId) => {
-      if (!get().adminIsAuthenticated) return;
-      get().emitWhenConnected('adminDeleteUser', { roomId, userId }).catch((error) => {
-        set({ adminAuthError: error.message });
-      });
-    },
-
-    adminNuke: () => {
-      if (!get().adminIsAuthenticated) return;
-      get().emitWhenConnected('adminNuke').catch((error) => {
-        set({ adminAuthError: error.message });
-      });
-    },
+    adminDeleteRoom: roomId => performAdminAction('adminDeleteRoom', { roomId }),
+    adminDeleteUser: (roomId, userId) => performAdminAction('adminDeleteUser', { roomId, userId }),
+    adminNuke: () => performAdminAction('adminNuke'),
   }));
   return { store, dispose: () => {
     checkGeneration++;

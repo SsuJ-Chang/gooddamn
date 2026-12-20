@@ -87,7 +87,8 @@ npm run dev:worker
 
 - `npm run build:worker` 更新 Worker 專用的前端資產。`npm run test:worker` 會建置並執行獨立的 Workerd 整合測試。
 - `npm run dev:worker:legacy` 可在 Wrangler 預覽搭配本機 Socket.IO 後端，沿用 `.env.development`。若後端有設定 `CLIENT_ORIGIN`，請加入 `http://127.0.0.1:8787`。原有 `npm run build` 與 Lightsail 部署仍使用 Socket.IO。
-- Cloudflare 全站管理後台會在後續階段遷移。`staging` 和 `production` 的部署與切換安排見 [Cloudflare 遷移計畫](docs/cloudflare-migration.md)。
+- Workers 管理後台沿用 `/taiwanno1111111111111`。在專案根目錄的 `.dev.vars` 設定 `ADMIN_PASSWORD` 後重新啟動 Wrangler，即可在本機登入、查看房間、踢出成員、關房、清空房間及登出。未設定密碼時管理登入停用。
+- 測試與正式環境使用各自的 `ADMIN_PASSWORD` Worker Secret，`CLIENT_ORIGIN` 須填該環境實際的 HTTPS 站點來源。部署與切換安排見 [Cloudflare 遷移計畫](docs/cloudflare-migration.md)。
 
 ## 🎯 專案結構
 
