@@ -30,7 +30,7 @@ export default defineConfig([
     files: ['worker/**/*.js'],
     extends: [js.configs.recommended],
     languageOptions: {
-      globals: { Response: 'readonly', URL: 'readonly' },
+      globals: { ...globals.worker, WebSocketPair: 'readonly' },
     },
   },
   {

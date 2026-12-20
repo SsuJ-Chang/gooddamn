@@ -12,6 +12,7 @@ export function createClientStore(socket, timeoutMs = 5000) {
   let pendingAdminFetch;
   const store = create((set, get) => ({
     isConnected: false,
+    isReconnecting: false,
     isSocketInitialized: false,
     name: null,
     room: null,
@@ -98,6 +99,7 @@ export function createClientStore(socket, timeoutMs = 5000) {
         set({ room: null, leavingRoomId: room.id, roomExists: null, roomCheckId: null, roomCheckData: null, roomCheckLoading: false });
         try {
           if (socket.connected) await get().emitWhenConnected('leaveRoom', { roomId: room.id });
+          else if (get().isReconnecting) socket.disconnect();
         } catch (error) {
           // If the server did not acknowledge leaving, end the connection so
           // its disconnect handler can safely remove the previous membership.
@@ -245,6 +247,6 @@ export function createClientStore(socket, timeoutMs = 5000) {
     request.cancel();
     socket.disconnect();
     disposeHandlers?.();
-    store.setState({ isSocketInitialized: false, isConnected: false, clientId: null, room: null, adminIsAuthenticated: false, adminAuthPending: false, adminData: null });
+    store.setState({ isSocketInitialized: false, isConnected: false, isReconnecting: false, clientId: null, room: null, adminIsAuthenticated: false, adminAuthPending: false, adminData: null });
   } };
 }

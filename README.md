@@ -81,11 +81,13 @@ npm --prefix server ci
 npm run dev:worker
 ```
 
-指令會使用 `.env.development` 建置前端，並同時啟動 Wrangler 和現有的 Socket.IO 後端。開啟 `http://127.0.0.1:8787/` 即可建立房間，`/room/:roomId` 可直接開啟或重新整理，`/health` 應回傳 `{"status":"ok"}`。修改前端後可執行 `npm run build -- --mode development` 更新靜態資產。
+開啟 `http://127.0.0.1:8787/` 即可透過本機 Workers 建房，再從另一個瀏覽器開啟 `/room/:roomId` 分享連結。兩個瀏覽器都透過同網域的原生 WebSocket 投票。已加入的成員斷線後，原分頁有 60 秒可恢復原有身分和投票。建房或加房後若尚未完成首次連線，保留期限為 30 秒。`/health` 應回傳 `{"status":"ok"}`。
 
-目前的房間操作由本機 `http://localhost:3001` 處理。啟動前，先停止先前分開啟動的 Wrangler 或 Socket.IO 服務，讓這個指令管理兩個程序。若有自訂後端連接埠，請一併設定 `VITE_SOCKET_URL`，再重新執行指令。
+切回房間分頁時，前端會向房間確認連線並同步最新狀態。如果 WebSocket 在 2.5 秒內沒有回覆，前端會自動重連並取回房間。測試時請保持原分頁開著，以保留目前的成員身分。
 
-若本機後端有設定 `CLIENT_ORIGIN`，請將 `http://127.0.0.1:8787` 加入該環境的清單。`staging` 和 `production` 已有獨立 Worker 名稱與房間綁定，部署時程見 [Cloudflare 遷移計畫](docs/cloudflare-migration.md)。
+- `npm run build:worker` 更新 Worker 專用的前端資產。`npm run test:worker` 會建置並執行獨立的 Workerd 整合測試。
+- `npm run dev:worker:legacy` 可在 Wrangler 預覽搭配本機 Socket.IO 後端，沿用 `.env.development`。若後端有設定 `CLIENT_ORIGIN`，請加入 `http://127.0.0.1:8787`。原有 `npm run build` 與 Lightsail 部署仍使用 Socket.IO。
+- Cloudflare 全站管理後台會在後續階段遷移。`staging` 和 `production` 的部署與切換安排見 [Cloudflare 遷移計畫](docs/cloudflare-migration.md)。
 
 ## 🎯 專案結構
 
