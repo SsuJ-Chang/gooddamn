@@ -51,6 +51,12 @@ flowchart LR
 - Edge 實測首頁建立房間、第二個分頁開啟分享連結並加入，以及重新整理房間網址後再次顯示正確的加入表單。本次房間操作連到既有的本機 Socket.IO 後端，Worker 的原生 WebSocket 和房間持久化於後續階段實作。
 - `staging` 與 `production` 已通過 Wrangler 部署試跑（`--dry-run`），實際雲端部署安排於後續階段。
 
+### 第二階段共用規則
+
+- `server/domain/roomRules.js` 負責房間容量、到期、房主轉移、管理權限和依觀看者產生的房間資料。
+- `server/domain/votingRules.js` 負責投票、揭曉、重置與輪次檢查。Socket.IO 仍負責連線、確認回覆和廣播。
+- `server/domain/roomValidation.js` 定義房號、名稱與指令欄位格式。Socket.IO 與 Worker 的 WebSocket 入口已共用房號驗證。Worker 的建房、投票與持久化會在第三階段接上這些規則。
+
 ## 房間與通訊細節
 
 - **建房與查房**。HTTP 建房以操作識別碼做有限期去重。Registry 先保留名額與房名，再以同一 UUID 初始化房間並標記可用。初始化失敗或建立者未完成連線時，使用期限回收保留名額與未啟用房間。查房只公開存在與否、房號與名稱。關閉的 UUID 不可透過 join 或重送復活。

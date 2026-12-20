@@ -1,14 +1,5 @@
 const { isIP } = require('node:net');
-const { validate: validateUuid, version: uuidVersion } = require('uuid');
-
-const isRoomId = value => typeof value === 'string' &&
-  validateUuid(value) && uuidVersion(value) === 4;
-const isUserId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
-const isText = (value, limit = 200) => typeof value === 'string' && value.length <= limit;
-const isPayload = value => value !== null && typeof value === 'object' &&
-  Object.getPrototypeOf(value) === Object.prototype;
-const optional = (value, validator) => value === undefined || validator(value);
-const validRound = value => Number.isSafeInteger(value) && value > 0;
+const { isRoomId, isUserId, isText, isPayload, optional, validRound } = require('./domain/roomValidation');
 
 function normalizeAddress(value) {
   if (typeof value !== 'string') return null;

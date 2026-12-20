@@ -1,22 +1,9 @@
 const { logger } = require('./logger');
-const { BAN_DURATION_MS, VOTING_VALUES } = require('./config');
+const { BAN_DURATION_MS, isRoomExpired, addRoomMember, removeRoomMember, roomView } = require('./domain/roomRules');
 
 function createRoomService(io) {
   const rooms = new Map();
   const roomBans = new Map();
-
-  // Public room views never contain other members' secret votes before reveal.
-  function roomView(room, viewerId) {
-    return {
-      id: room.id, name: room.name, owner: room.owner, maxUsers: room.maxUsers,
-      votesVisible: room.votesVisible, votingPattern: 'fibonacci', votingValues: VOTING_VALUES,
-      roundId: room.roundId, createdAt: room.createdAt, expiresAt: room.expiresAt,
-      users: Object.fromEntries([...room.users].map(([id, user]) => [id, {
-        id, name: user.name, hasVoted: user.vote !== null,
-        vote: room.votesVisible || id === viewerId ? user.vote : null,
-      }])),
-    };
-  }
 
   function broadcastRoom(room) {
     for (const id of room.users.keys()) {
@@ -48,7 +35,7 @@ function createRoomService(io) {
 
   function getRoom(roomId, now = Date.now()) {
     const room = rooms.get(roomId);
-    if (room && room.expiresAt <= now) {
+    if (room && isRoomExpired(room, now)) {
       destroyRoom(roomId, 'Room expired.');
       return undefined;
     }
@@ -99,11 +86,11 @@ function createRoomService(io) {
   function addMember(room, socket) {
     socket.join(room.id);
     socket.data.roomId = room.id;
-    room.users.set(socket.id, { name: socket.data.name, vote: null });
+    addRoomMember(room, socket.id, socket.data.name);
   }
 
   function removeMember(room, userId) {
-    if (!room.users.delete(userId)) return;
+    if (!removeRoomMember(room, userId)) return;
     const member = io.sockets.sockets.get(userId);
     if (member) {
       if (member.data.roomId === room.id) member.data.roomId = null;
@@ -113,7 +100,6 @@ function createRoomService(io) {
       destroyRoom(room.id, 'Room empty.');
       return;
     }
-    if (room.owner === userId) room.owner = room.users.keys().next().value;
     broadcastRoom(room);
   }
 

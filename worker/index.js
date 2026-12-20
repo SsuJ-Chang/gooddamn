@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import roomValidation from '../server/domain/roomValidation.js';
 
 // The bindings are ready for the room and registry implementations.
 export class RoomDurableObject extends DurableObject {}
@@ -34,6 +35,10 @@ export default {
           status: 426,
           headers: { Upgrade: 'websocket' },
         });
+      }
+      const roomId = pathname.slice('/ws/'.length);
+      if (!roomValidation.isRoomId(roomId)) {
+        return Response.json({ error: 'Invalid room ID' }, { status: 400 });
       }
       return Response.json({ error: 'Room WebSocket is not implemented yet' }, { status: 501 });
     }
