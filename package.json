@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:worker": "npm run build -- --mode development && concurrently --kill-others --names socket,worker --passthrough-arguments \"npm --prefix server start\" \"wrangler dev --local --ip 127.0.0.1 {@}\" --",
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
@@ -29,13 +30,15 @@
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^4.6.0",
     "autoprefixer": "^10.4.22",
+    "concurrently": "10.1.0",
     "eslint": "^9.30.1",
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",
     "globals": "^16.3.0",
     "postcss": "^8.4.38",
     "tailwindcss": "^4.1.17",
-    "vite": "^7.0.3"
+    "vite": "^7.0.3",
+    "wrangler": "4.176.0"
   },
   "overrides": {
     "socket.io-parser": "4.2.7",

@@ -71,6 +71,22 @@
 - 使用 `npm test` 驗證資安及多人投票流程。自動部署只會在 main 的 CI 成功後執行；若需手動觸發部署，請從 main 分支手動執行 CI workflow。
 - Socket API 已加入回合編號與一致的 acknowledgement 格式；前後端必須一起部署，舊版瀏覽器分頁需要重新整理。
 
+## Cloudflare Workers 本機開發
+
+使用 Node.js 24，從專案根目錄執行：
+
+```powershell
+npm ci
+npm --prefix server ci
+npm run dev:worker
+```
+
+指令會使用 `.env.development` 建置前端，並同時啟動 Wrangler 和現有的 Socket.IO 後端。開啟 `http://127.0.0.1:8787/` 即可建立房間，`/room/:roomId` 可直接開啟或重新整理，`/health` 應回傳 `{"status":"ok"}`。修改前端後可執行 `npm run build -- --mode development` 更新靜態資產。
+
+目前的房間操作由本機 `http://localhost:3001` 處理。啟動前，先停止先前分開啟動的 Wrangler 或 Socket.IO 服務，讓這個指令管理兩個程序。若有自訂後端連接埠，請一併設定 `VITE_SOCKET_URL`，再重新執行指令。
+
+若本機後端有設定 `CLIENT_ORIGIN`，請將 `http://127.0.0.1:8787` 加入該環境的清單。`staging` 和 `production` 已有獨立 Worker 名稱與房間綁定，部署時程見 [Cloudflare 遷移計畫](docs/cloudflare-migration.md)。
+
 ## 🎯 專案結構
 
 ```
