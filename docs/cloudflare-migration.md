@@ -79,9 +79,11 @@ flowchart LR
 
 - [Cloudflare 測試站](https://gooddamn-staging.gooddamn.workers.dev) 已部署應用程式 commit `9a61f68`，作用中的 Worker 版本為 `4439ddf8-e108-470c-ac9c-8499e8cdc452`。首頁可開啟，[健康檢查](https://gooddamn-staging.gooddamn.workers.dev/health) 回 HTTP 200 與 `{"status":"ok"}`。
 - 兩個獨立的 Edge 工作階段完成建房及從分享網址加房，其中一個模擬手機畫面。另開一房確認成員資料隔離。亮票前只能看到自己的點數，訪客斷線 36.1 秒後恢復同一身分與原票，揭曉後雙方都看到 3 和 5。
+- 手機實機驗收通過。使用者從手機開啟 staging 房間的分享連結，成功加入房間，並確認投票與揭曉正常。
 - 管理頁驗證登入、房間列表、關閉本次測試房與登出。列表未回傳成員票數，未登入和登出後呼叫管理 API 都回 HTTP 401。
 - 重新部署至 `dd0f1deb-ba46-484e-8ed1-323d5fa18b19`，再回滾至 `4439ddf8-e108-470c-ac9c-8499e8cdc452`。兩次都從原分頁重新建立 WebSocket，確認房號、房主身分和原票 8 保留。演練完已清理測試房，並確認原版本接回 100% 測試流量。
-- 本次由本機通過驗證後部署。遷移分支已新增 GitHub Actions 設定，尚未在 GitHub 執行。Cloudflare 用量報表與手機實機分享仍待驗證。
+- 測試站由本機部署。GitHub 草稿 PR #3 的 CI 與 Cloudflare Staging 驗證工作在 commit `ba2a0b0` 通過，涵蓋 lint、建置、既有測試與 Worker 測試。PR 事件不執行部署工作，手動部署工作仍待 GitHub 預設分支具備該 workflow 後驗證。
+- 2026-12-21 查詢 Cloudflare 用量報表，Worker 最近 7 天有 29 次請求，CPU 時間 P50 為 0.756 ms、P99 為 3.5 ms。Durable Objects 的 12 月 21 日用量為 81 次請求、0.256 GB-s、SQL 讀取 111 列及寫入 71 列，SQLite 儲存量為 61.44 kB。這是少量測試的觀察值，請求數與 SQL 讀寫不等於可直接換算的每房成本。
 
 ## 房間與通訊細節
 
