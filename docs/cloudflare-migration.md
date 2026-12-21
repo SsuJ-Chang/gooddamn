@@ -111,6 +111,8 @@ flowchart LR
 
 ## 正式切換與回退
 
+第六階段的部署順序、DNS 條件、驗收時程與回滾操作見[正式切換手冊](cloudflare-cutover.md)。
+
 1. 記錄 Lightsail 實際執行的 SHA、健康狀態和當下 DNS／路由設定。確認 `gooddamn.rj-tw.com` 的 Cloudflare Zone、現有紀錄、TLS 和可回切路徑。合併會改變部署目標的變更前，先處理 `.github/workflows/deploy.yml` 目前在 `main` 的 CI 成功後自動部署 Lightsail 的行為，避免覆蓋回退版本。 [Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
 2. 正式 Worker 先在獨立入口預驗，再選低流量時段安排舊房排空。現行舊版沒有暫停建房的開關，優先在管理頁確認房間歸零再切。如果確實需要停建房，先在另一個維護時段部署可動態切換的開關，讓正式切換當下可以暫停建房並等既有房間完成或到期。Lightsail 房間與投票只在舊程序記憶體，重啟會清掉房間，舊房 UUID 也無法在新服務續用。
 3. 正式網域一次切至 Cloudflare，讓前端與 WebSocket 一起轉移，已開啟舊頁面的使用者需重新整理。切換後先跑正式冒煙測試，並觀察請求錯誤、連線和管理功能。若核心流程失效、票數提前曝光、跨房資料外洩，或出現持續性建房／重連錯誤，依影響立即回退。
