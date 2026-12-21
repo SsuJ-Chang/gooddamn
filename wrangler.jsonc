@@ -23,6 +23,8 @@
   "env": {
     "staging": {
       "name": "gooddamn-staging",
+      "workers_dev": true,
+      "preview_urls": false,
       "durable_objects": {
         "bindings": [
           { "name": "ROOMS", "class_name": "RoomDurableObject" },

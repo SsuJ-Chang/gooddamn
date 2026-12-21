@@ -9,6 +9,7 @@
     "dev:worker:legacy": "npm run build -- --mode development && concurrently --kill-others --names socket,worker --passthrough-arguments \"npm --prefix server start\" \"wrangler dev --local --ip 127.0.0.1 {@}\" --",
     "build": "vite build",
     "build:worker": "vite build --mode cloudflare",
+    "deploy:staging": "node scripts/deploy-worker-staging.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "test:smoke": "npm test",

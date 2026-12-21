@@ -2,7 +2,7 @@
 
 ## 目前基準
 
-- 在原 repo 的 `refactor/cloudflare` 分支分階段實作。目前本機分支、`main`、`origin/main` 的本機追蹤紀錄與 `pre-cloudflare-migration` 標籤都指向 `212445f`。
+- 在原 repo 的 `refactor/cloudflare` 分支分階段實作。遷移開始時，該分支、`main`、`origin/main` 的本機追蹤紀錄與 `pre-cloudflare-migration` 標籤都指向 `212445f`。
 - 本機已用 Node.js 24 跑過 `npm run lint`、`npm run build` 和 `npm test`。17 項單元測試、5 項整合測試皆通過。
 - 正式切換前，從 Lightsail 確認實際執行的 commit、容器映像、部署設定與健康檢查。上面的 Git 標籤記錄的是程式碼基準，正式回退使用實際執行過且驗證可用的版本。
 
@@ -68,6 +68,20 @@ flowchart LR
 - 現有管理頁面以同源 HTTP 存取 Workers。管理登入最多保留 30 分鐘，使用 Secure、HttpOnly 與 SameSite=Strict 的 cookie。登出會撤銷 Registry 中的工作階段。管理員清空房間時會回報個別關閉失敗的房號，並保留失敗房間供重試。
 - 管理登入失敗以同一個 Registry 計數，連續 5 次會暫停登入 5 分鐘。非本機預覽需設定 `CLIENT_ORIGIN`。連線限額以 Registry 分配為準，滿額時會向房間確認哪些連線仍存在，再回收遺留名額。每 IP 的訊息配額以小批次領取，分頁在背景時暫停管理列表輪詢。
 - `npm test` 驗證舊後端回歸與配額、來源、批次失敗等規則。`npm run test:worker` 驗證 Worker 中的房間回歸、真實 WebSocket 名額回收、管理認證、登入鎖定、投票遮蔽、踢人、關房、清空與登出。跨地區實際用量與行為留待 Cloudflare 測試環境驗證。
+
+### 第五階段測試環境操作
+
+- 測試 Worker 名為 `gooddamn-staging`，使用帳號自己的 `workers.dev` 子網域、獨立房間資料與管理密碼。測試環境不綁定正式網域。 [Workers 環境](https://developers.cloudflare.com/workers/wrangler/environments/)、[workers.dev 路由](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)
+- 確認 Wrangler 已授權到預定帳號，將 `CLOUDFLARE_STAGING_URL` 設成完整的測試網址，通過 `npm run lint`、`npm test`、`npm run test:worker` 後，執行 `npm run deploy:staging`。`npm run test:worker` 會先產生 Workers 專用前端。若獨立建置，使用 `npm run build:worker`。初次部署可用 `CLOUDFLARE_STAGING_SECRETS_FILE` 指向 Git 未追蹤的 JSON 檔來設定測試用 `ADMIN_PASSWORD`，之後部署會保留已存在的 Secret。
+- `.github/workflows/cloudflare-staging.yml` 先跑驗證。部署須從 `refactor/cloudflare` 手動觸發並使用 `cloudflare-staging` GitHub Environment。該環境使用 `CLOUDFLARE_API_TOKEN` Secret 與 `CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_STAGING_URL` 變數。新 workflow 需先出現在 GitHub 的預設分支，GitHub 才能接受 `workflow_dispatch`。 [Cloudflare GitHub Actions](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/)、[GitHub 手動觸發條件](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+
+### 第五階段雲端驗收
+
+- [Cloudflare 測試站](https://gooddamn-staging.gooddamn.workers.dev) 已部署應用程式 commit `9a61f68`，作用中的 Worker 版本為 `4439ddf8-e108-470c-ac9c-8499e8cdc452`。首頁可開啟，[健康檢查](https://gooddamn-staging.gooddamn.workers.dev/health) 回 HTTP 200 與 `{"status":"ok"}`。
+- 兩個獨立的 Edge 工作階段完成建房及從分享網址加房，其中一個模擬手機畫面。另開一房確認成員資料隔離。亮票前只能看到自己的點數，訪客斷線 36.1 秒後恢復同一身分與原票，揭曉後雙方都看到 3 和 5。
+- 管理頁驗證登入、房間列表、關閉本次測試房與登出。列表未回傳成員票數，未登入和登出後呼叫管理 API 都回 HTTP 401。
+- 重新部署至 `dd0f1deb-ba46-484e-8ed1-323d5fa18b19`，再回滾至 `4439ddf8-e108-470c-ac9c-8499e8cdc452`。兩次都從原分頁重新建立 WebSocket，確認房號、房主身分和原票 8 保留。演練完已清理測試房，並確認原版本接回 100% 測試流量。
+- 本次由本機通過驗證後部署。遷移分支已新增 GitHub Actions 設定，尚未在 GitHub 執行。Cloudflare 用量報表與手機實機分享仍待驗證。
 
 ## 房間與通訊細節
 
