@@ -10,6 +10,7 @@ export function RoomGuardPage() {
   const navigate = useNavigate();
 
   const room = useStore((state) => state.room);
+  const isReconnecting = useStore((state) => state.isReconnecting);
   const name = useStore((state) => state.name);
   const roomExists = useStore((state) => state.roomExists);
   const roomCheckLoading = useStore((state) => state.roomCheckLoading);
@@ -55,6 +56,7 @@ export function RoomGuardPage() {
 
   // An operation rejected by the server must not eject an existing member.
   if (room && room.id === roomId && name) {
+    if (isReconnecting) return <Loading message="Reconnecting to the room..." />;
     return (
       <>
         {error && <Toast message={error.message} type="error" onClose={clearError} />}

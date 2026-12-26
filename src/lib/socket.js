@@ -1,4 +1,5 @@
 import { io } from 'socket.io-client';
+import { createWorkerSocket } from './workerSocket.js';
 
 /**
  * Socket.IO 使用端初始化
@@ -24,6 +25,6 @@ const URL = import.meta.env.VITE_SOCKET_URL || '';
  * 手動呼叫 `socket.connect()`，當使用者實際準備好上線時。
  * 這可以防止使用者只是打開應用程式時產生不必要的連線。
  */
-export const socket = io(URL, {
+export const socket = import.meta.env.MODE === 'cloudflare' ? createWorkerSocket() : io(URL, {
   autoConnect: false,
 });

@@ -1,6 +1,7 @@
 const { createHash, timingSafeEqual } = require('node:crypto');
 const { ADMIN_PASSWORD } = require('./config');
 const { reject } = require('./socketProtocol');
+const { adminRoomView, isAdminSessionActive } = require('./domain/roomRules');
 
 function createAdminService(io, roomService) {
   const { rooms, cleanupExpiredRooms } = roomService;
@@ -9,7 +10,7 @@ function createAdminService(io, roomService) {
 
   function isAdmin(socket) {
     const expiresAt = adminSessions.get(socket.id);
-    if (!expiresAt || expiresAt <= Date.now()) {
+    if (!isAdminSessionActive(expiresAt, Date.now())) {
       adminSessions.delete(socket.id);
       return false;
     }
@@ -20,13 +21,7 @@ function createAdminService(io, roomService) {
   // Never broadcast this collection to anonymous connections.
   function adminView() {
     cleanupExpiredRooms();
-    return Object.fromEntries([...rooms].map(([id, room]) => [id, {
-      id, name: room.name, owner: room.owner, createdAt: room.createdAt,
-      expiresAt: room.expiresAt, maxUsers: room.maxUsers,
-      users: Object.fromEntries([...room.users].map(([userId, user]) => [userId, {
-        id: userId, name: user.name,
-      }])),
-    }]));
+    return Object.fromEntries([...rooms].map(([id, room]) => [id, adminRoomView(room)]));
   }
 
   function broadcastAdminData() {
@@ -60,7 +55,7 @@ function createAdminService(io, roomService) {
       if (entry.expiresAt <= now) adminAuthFailures.delete(address);
     }
     for (const [id, expiresAt] of adminSessions) {
-      if (expiresAt <= now) adminSessions.delete(id);
+      if (!isAdminSessionActive(expiresAt, now)) adminSessions.delete(id);
     }
   }
 
