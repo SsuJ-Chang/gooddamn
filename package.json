@@ -10,6 +10,7 @@
     "build": "vite build",
     "build:worker": "vite build --mode cloudflare",
     "deploy:staging": "node scripts/deploy-worker-staging.mjs",
+    "deploy:production": "node scripts/deploy-worker-production.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "test:smoke": "npm test",

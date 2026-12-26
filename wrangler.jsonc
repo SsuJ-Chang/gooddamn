@@ -34,6 +34,8 @@
     },
     "production": {
       "name": "gooddamn-production",
+      "workers_dev": true,
+      "preview_urls": false,
       "vars": {
         "CLIENT_ORIGIN": "https://gooddamn.rj-tw.com"
       },

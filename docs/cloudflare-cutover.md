@@ -16,6 +16,15 @@
 
 ## 一、準備回退點與部署流程
 
+### 正式部署準備（尚未執行）
+
+- `.github/workflows/cloudflare-production.yml` 僅支援手動觸發，限制 `main`，先跑 lint、既有測試與 Worker 測試，部署前核對遠端 `main` SHA。正式部署使用獨立的 `cloudflare-production` Environment 並序列化執行。
+- Environment Secrets 需設定 `CLOUDFLARE_API_TOKEN` 和 `ADMIN_PASSWORD`。Variables 需設定 `CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_PRODUCTION_URL`。URL 須為 `https://gooddamn-production.<account-subdomain>.workers.dev`。
+- `npm run deploy:production` 僅允許 GitHub Actions 在 `main` 的已檢查 SHA 執行。管理員密碼透過暫存 Secret 檔上傳，結束後刪除。可用 `npm run deploy:production -- --dry-run` 在設定上述 URL 後進行本機試跑。
+- 正式 Worker 啟用獨立 `workers.dev` 預驗入口，並暫時允許該來源及正式網域。此入口公開可連線，驗收後應另行調整設定關閉入口並移除該來源。部署不建立正式網域 Route 或 Custom Domain。
+- 首次部署前確認 Worker 已存在且部署 Token 有權限。若帳戶無法對尚未建立的 Worker 授權，需另外核准首次建立所需權限，完成後收回額外權限。
+- **合併前仍須先核准並停用 Lightsail 自動部署**。目前 `deploy.yml` 會在 `main` 的 CI 成功後部署 Lightsail。此次準備工作未停用該流程。
+
 | 工作 | 執行方式與通過條件 |
 | --- | --- |
 | 記錄 Lightsail 回退點 | 記錄實際執行的 Git SHA、前後端容器映像 ID、Docker Compose 服務狀態、健康檢查與可用的管理入口。確認既有站能建房、加房、投票與揭曉。保留執行中的容器與可用映像。 |
