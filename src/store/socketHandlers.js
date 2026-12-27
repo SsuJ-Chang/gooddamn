@@ -2,12 +2,17 @@
 export const initSocketHandlers = (socket, { set, get, onDisconnect }) => {
   const handlers = {
     connect: () => {
-      set({ isConnected: true, clientId: socket.id });
+      set({ isConnected: true, isReconnecting: false, clientId: socket.id });
+    },
+    roomConnectionLost: () => {
+      onDisconnect();
+      set({ isConnected: false, isReconnecting: true });
     },
     disconnect: () => {
       onDisconnect();
       set(state => ({
         isConnected: false,
+        isReconnecting: false,
         clientId: null,
         adminIsAuthenticated: false,
         adminAuthPending: false,

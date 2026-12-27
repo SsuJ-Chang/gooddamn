@@ -71,6 +71,26 @@
 - 使用 `npm test` 驗證資安及多人投票流程。自動部署只會在 main 的 CI 成功後執行；若需手動觸發部署，請從 main 分支手動執行 CI workflow。
 - Socket API 已加入回合編號與一致的 acknowledgement 格式；前後端必須一起部署，舊版瀏覽器分頁需要重新整理。
 
+## Cloudflare Workers 本機開發
+
+使用 Node.js 24，從專案根目錄執行：
+
+```powershell
+npm ci
+npm --prefix server ci
+npm run dev:worker
+```
+
+開啟 `http://127.0.0.1:8787/` 即可透過本機 Workers 建房，再從另一個瀏覽器開啟 `/room/:roomId` 分享連結。兩個瀏覽器都透過同網域的原生 WebSocket 投票。已加入的成員斷線後，原分頁有 60 秒可恢復原有身分和投票。建房或加房後若尚未完成首次連線，保留期限為 30 秒。`/health` 應回傳 `{"status":"ok"}`。
+
+切回房間分頁時，前端會向房間確認連線並同步最新狀態。如果 WebSocket 在 2.5 秒內沒有回覆，前端會自動重連並取回房間。測試時請保持原分頁開著，以保留目前的成員身分。
+
+- `npm run build:worker` 更新 Worker 專用的前端資產。`npm run test:worker` 會建置並執行獨立的 Workerd 整合測試。
+- `npm run dev:worker:legacy` 可在 Wrangler 預覽搭配本機 Socket.IO 後端，沿用 `.env.development`。若後端有設定 `CLIENT_ORIGIN`，請加入 `http://127.0.0.1:8787`。原有 `npm run build` 與 Lightsail 部署仍使用 Socket.IO。
+- Workers 管理後台沿用 `/taiwanno1111111111111`。在專案根目錄的 `.dev.vars` 設定 `ADMIN_PASSWORD` 後重新啟動 Wrangler，即可在本機登入、查看房間、踢出成員、關房、清空房間及登出。未設定密碼時管理登入停用。
+- 測試與正式環境使用各自的 `ADMIN_PASSWORD` Worker Secret，`CLIENT_ORIGIN` 須填該環境實際的 HTTPS 站點來源。部署與切換安排見 [Cloudflare 遷移計畫](docs/cloudflare-migration.md)。
+- 測試部署使用 `npm run build:worker` 和 `npm run deploy:staging`。後者會要求 `CLOUDFLARE_STAGING_URL` 為獨立的 `gooddamn-staging.<帳號子網域>.workers.dev` 網址，並將它設成測試站的 `CLIENT_ORIGIN`。
+
 ## 🎯 專案結構
 
 ```

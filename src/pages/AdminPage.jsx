@@ -13,6 +13,7 @@ export function AdminPage() {
   const nukeRooms = useStore((state) => state.adminNuke);
 
   const isAuthenticated = useStore((state) => state.adminIsAuthenticated);
+  const isAuthenticating = useStore((state) => state.adminAuthPending);
   const authError = useStore((state) => state.adminAuthError);
   const authenticate = useStore((state) => state.adminAuth);
   const logout = useStore((state) => state.adminLogout);
@@ -39,9 +40,14 @@ export function AdminPage() {
       connect();
     }
     if (isAuthenticated) {
-      fetchAdminData();
-      const interval = setInterval(fetchAdminData, 3000);
-      return () => clearInterval(interval);
+      const fetchVisibleData = () => { if (document.visibilityState === 'visible') fetchAdminData(); };
+      fetchVisibleData();
+      document.addEventListener('visibilitychange', fetchVisibleData);
+      const interval = setInterval(fetchVisibleData, 3000);
+      return () => {
+        clearInterval(interval);
+        document.removeEventListener('visibilitychange', fetchVisibleData);
+      };
     }
   }, [fetchAdminData, isAuthenticated, isConnected, connect]);
 
@@ -117,6 +123,7 @@ export function AdminPage() {
             {authError && <p className="text-red-400 text-sm text-center">{authError}</p>}
             <button
               type="submit"
+              disabled={isAuthenticating}
               className="w-full bg-primary hover:bg-primary-light text-white font-bold py-2 px-4 rounded transition-all active:scale-95"
             >
               Go
@@ -129,7 +136,12 @@ export function AdminPage() {
   }
 
   // 如果已認證但資料未載入
-  if (!adminData) return <div className="p-8 text-center bg-bg-primary min-h-screen text-text-primary">Loading Admin Data...</div>;
+  if (!adminData) return (
+    <div className="p-8 text-center bg-bg-primary min-h-screen text-text-primary">
+      {authError ? <p role="alert">{authError}</p> : 'Loading Admin Data...'}
+      <button onClick={logout} className="mt-4 rounded bg-bg-tertiary px-3 py-2 text-sm">Logout</button>
+    </div>
+  );
 
   const roomIds = Object.keys(adminData);
   const totalUsers = roomIds.reduce((sum, id) => sum + Object.keys(adminData[id].users || {}).length, 0);

@@ -1,6 +1,7 @@
 const { logger } = require('./logger');
 const { v4: uuidv4 } = require('uuid');
-const { MAX_ROOMS, MAX_USERS, ROOM_DURATION_MS, VOTING_VALUES } = require('./config');
+const { MAX_ROOMS, uniqueRoomName, createRoomState, isRoomFull, isRoomMember, canKickRoomMember } = require('./domain/roomRules');
+const { castVote, revealVotes, resetVotes } = require('./domain/votingRules');
 const { normalizeName, respond, reject, roomPayload, roundPayload, namePayload, createPayload, joinPayload, kickPayload } = require('./socketProtocol');
 
 function registerRoomHandlers(socket, onEvent, roomService, roomCreations) {
@@ -36,14 +37,9 @@ function registerRoomHandlers(socket, onEvent, roomService, roomCreations) {
     const id = uuidv4();
     const name = normalizeName(roomName, 'New Room');
     const existing = new Set([...rooms.values()].map(room => room.name));
-    let finalName = name;
-    for (let suffix = 2; existing.has(finalName); suffix++) finalName = `${name} - ${suffix}`;
-    const now = Date.now();
-    const room = {
-      id, name: finalName, owner: socket.id, maxUsers: maxUsers ?? MAX_USERS,
-      users: new Map(), votesVisible: false, roundId: 1,
-      createdAt: now, expiresAt: now + ROOM_DURATION_MS,
-    };
+    const room = createRoomState({
+      id, name: uniqueRoomName(name, existing), ownerId: socket.id, maxUsers, now: Date.now(),
+    });
     // Join the creator before publishing the room; failed creation cannot
     // consume an empty room slot.
     addMember(room, socket);
@@ -57,7 +53,7 @@ function registerRoomHandlers(socket, onEvent, roomService, roomCreations) {
     if (socket.data.roomId) getRoom(socket.data.roomId);
     const room = getRoom(roomId);
     if (!room) return reject(socket, 'joinRoom', callback, 'Join failed.', 'ROOM_NOT_FOUND');
-    if (room.users.has(socket.id)) {
+    if (isRoomMember(room, socket.id)) {
       socket.emit('roomStateUpdated', roomView(room, socket.id));
       return respond(callback, { success: true, roomId });
     }
@@ -66,7 +62,7 @@ function registerRoomHandlers(socket, onEvent, roomService, roomCreations) {
     }
     if (!socket.data.name && userName?.trim()) socket.data.name = normalizeName(userName);
     if (!socket.data.name) return reject(socket, 'joinRoom', callback, 'Name is required.');
-    if (room.users.size >= room.maxUsers) return reject(socket, 'joinRoom', callback, 'Room is full.', 'ROOM_FULL');
+    if (isRoomFull(room)) return reject(socket, 'joinRoom', callback, 'Room is full.', 'ROOM_FULL');
     if (isRoomBanned(roomId, socket.data.name, address)) {
       return reject(socket, 'joinRoom', callback, 'Access denied.', 'BANNED');
     }
@@ -77,53 +73,33 @@ function registerRoomHandlers(socket, onEvent, roomService, roomCreations) {
 
   onEvent(socket, 'leaveRoom', roomPayload, ({ roomId }, callback) => {
     const room = getRoom(roomId);
-    if (!room?.users.has(socket.id)) return reject(socket, 'leaveRoom', callback, 'Not a room member.', 'FORBIDDEN');
+    if (!isRoomMember(room, socket.id)) return reject(socket, 'leaveRoom', callback, 'Not a room member.', 'FORBIDDEN');
     removeMember(room, socket.id);
     respond(callback, { success: true });
   });
 
   onEvent(socket, 'kickUser', kickPayload, ({ roomId, targetSocketId }, callback) => {
     const room = getRoom(roomId);
-    if (!room || room.owner !== socket.id || targetSocketId === socket.id || !room.users.has(targetSocketId)) {
+    if (!canKickRoomMember(room, socket.id, targetSocketId)) {
       return reject(socket, 'kickUser', callback, 'Not authorized to kick this user.', 'FORBIDDEN');
     }
     kickMember(room, targetSocketId);
     respond(callback, { success: true, message: 'Kicked.' });
   });
 
-  onEvent(socket, 'vote', roundPayload, ({ roomId, roundId, vote }, callback) => {
-    const room = getRoom(roomId);
-    if (!room?.users.has(socket.id)) return reject(socket, 'vote', callback, 'Not a room member.', 'FORBIDDEN');
-    if (vote !== null && !VOTING_VALUES.includes(vote)) return reject(socket, 'vote', callback, 'Invalid vote.');
-    if (room.roundId !== roundId || room.votesVisible) {
-      return reject(socket, 'vote', callback, 'This voting round is closed or has changed.', 'ROUND_CLOSED');
-    }
-    room.users.get(socket.id).vote = vote;
-    broadcastRoom(room);
-    respond(callback, { success: true });
-  });
+  function registerVotingEvent(event, apply) {
+    onEvent(socket, event, roundPayload, (payload, callback) => {
+      const room = getRoom(payload.roomId);
+      const result = apply(room, socket.id, payload);
+      if (!result.success) return reject(socket, event, callback, result.message, result.code);
+      if (result.changed) broadcastRoom(room);
+      respond(callback, { success: true });
+    });
+  }
 
-  onEvent(socket, 'showVotes', roundPayload, ({ roomId, roundId }, callback) => {
-    const room = getRoom(roomId);
-    if (!room || room.owner !== socket.id) return reject(socket, 'showVotes', callback, 'Room owner required.', 'FORBIDDEN');
-    if (room.roundId !== roundId) return reject(socket, 'showVotes', callback, 'Voting round has changed.', 'ROUND_CLOSED');
-    if (!room.votesVisible) {
-      room.votesVisible = true;
-      broadcastRoom(room);
-    }
-    respond(callback, { success: true });
-  });
-
-  onEvent(socket, 'resetVotes', roundPayload, ({ roomId, roundId }, callback) => {
-    const room = getRoom(roomId);
-    if (!room || room.owner !== socket.id) return reject(socket, 'resetVotes', callback, 'Room owner required.', 'FORBIDDEN');
-    if (room.roundId !== roundId) return reject(socket, 'resetVotes', callback, 'Voting round has changed.', 'ROUND_CLOSED');
-    room.votesVisible = false;
-    room.roundId++;
-    for (const user of room.users.values()) user.vote = null;
-    broadcastRoom(room);
-    respond(callback, { success: true });
-  });
+  registerVotingEvent('vote', castVote);
+  registerVotingEvent('showVotes', revealVotes);
+  registerVotingEvent('resetVotes', resetVotes);
 }
 
 module.exports = { registerRoomHandlers };
