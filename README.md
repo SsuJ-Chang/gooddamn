@@ -8,7 +8,7 @@
 
 ![Planning Poker](https://img.shields.io/badge/Planning-Poker-orange)
 ![React](https://img.shields.io/badge/React-19-blue)
-![Socket.IO](https://img.shields.io/badge/Socket.IO-4-green)
+![WebSocket](https://img.shields.io/badge/WebSocket-Real--time-green)
 
 ## ✨ 功能特色
 
@@ -37,12 +37,13 @@
 - **React 19** + **React Router** - 現代化導航與 UI 框架
 - **Zustand** - 高效狀態管理
 - **Tailwind CSS 4.0** - 預設深色系優化樣式方案
-- **Socket.IO Client** - 極速即時通訊
+- **WebSocket** - 即時房間狀態與投票同步
 
 ### 後端
-- **Node.js** + **Express** - 輕量化後端支撐
-- **Socket.IO** - 雙向 WebSocket 通訊
-- **UUID** - 高安全性的唯一識別碼生成
+- **Cloudflare Workers** - 處理 HTTP API 與 WebSocket 連線
+- **Durable Objects** + **SQLite** - 房間狀態、成員及投票資料管理
+- **Node.js** + **Express** + **Socket.IO** - 保留的舊版後端與本機相容測試
+- **UUID** - 房間識別碼生成
 
 ## 📖 使用說明
 
@@ -60,18 +61,15 @@
 *   討論結束後，點擊 **New Round** 清空票數開始下一輪。
 *   若有人員誤入，點擊成員卡片右上角的 **X** 即可將其移出。
 
-## 🔒 安全設定與部署
+## 🔒 安全與資源限制
 
-- 本機開發建議使用 Node.js 24 LTS。執行 `npm ci`、`npm --prefix server ci` 安裝依賴。
-- 參考 `server/.env.example` 建立 `server/.env`。正式環境必須設定實際網站的 `CLIENT_ORIGIN`（含協定，例如 `https://example.com`）；缺少設定時後端會拒絕啟動。
 - `ADMIN_PASSWORD` 必須是獨立且高強度的密碼。未設定時不開放管理員登入。管理員登入有效期為 30 分鐘。
-- `TRUST_PROXY=true` 只可用於受控的反向代理環境。正式 Compose 將 3001、8080 綁定至 localhost，且 Nginx 要以真實來源 IP 覆蓋 `X-Forwarded-For`。
+- 後端會檢查請求來源。舊版服務使用 `TRUST_PROXY=true` 時，僅可置於受控的反向代理後方，並由代理覆蓋 `X-Forwarded-For`。
 - 預設資源上限：30 間房、每間最多 10 人、500 條總連線、同 IP 最多 50 條 Socket 連線、同 IP 每分鐘最多建立 5 間房。Socket 事件及握手另有頻率限制。
 - 揭票前只傳送其他成員的已投票狀態，不傳送實際票數；揭票後鎖定該回合的投票。
-- 使用 `npm test` 驗證資安及多人投票流程。自動部署只會在 main 的 CI 成功後執行；若需手動觸發部署，請從 main 分支手動執行 CI workflow。
-- Socket API 已加入回合編號與一致的 acknowledgement 格式；前後端必須一起部署，舊版瀏覽器分頁需要重新整理。
+- Socket API 使用回合編號與一致的 acknowledgement 格式。舊版瀏覽器分頁可能需要重新整理以載入最新介面。
 
-## Cloudflare Workers 本機開發
+## 本機開發與測試
 
 使用 Node.js 24，從專案根目錄執行：
 
@@ -86,10 +84,9 @@ npm run dev:worker
 切回房間分頁時，前端會向房間確認連線並同步最新狀態。如果 WebSocket 在 2.5 秒內沒有回覆，前端會自動重連並取回房間。測試時請保持原分頁開著，以保留目前的成員身分。
 
 - `npm run build:worker` 更新 Worker 專用的前端資產。`npm run test:worker` 會建置並執行獨立的 Workerd 整合測試。
-- `npm run dev:worker:legacy` 可在 Wrangler 預覽搭配本機 Socket.IO 後端，沿用 `.env.development`。若後端有設定 `CLIENT_ORIGIN`，請加入 `http://127.0.0.1:8787`。原有 `npm run build` 與 Lightsail 部署仍使用 Socket.IO。
+- `npm run dev:worker:legacy` 可在 Wrangler 預覽搭配本機 Socket.IO 後端，沿用 `.env.development`。若後端有設定 `CLIENT_ORIGIN`，請加入 `http://127.0.0.1:8787`。`npm run build` 建置舊版前端。
 - Workers 管理後台沿用 `/taiwanno1111111111111`。在專案根目錄的 `.dev.vars` 設定 `ADMIN_PASSWORD` 後重新啟動 Wrangler，即可在本機登入、查看房間、踢出成員、關房、清空房間及登出。未設定密碼時管理登入停用。
-- 測試與正式環境使用各自的 `ADMIN_PASSWORD` Worker Secret，`CLIENT_ORIGIN` 須填該環境實際的 HTTPS 站點來源。部署與切換安排見 [Cloudflare 遷移計畫](docs/cloudflare-migration.md)。
-- 測試部署使用 `npm run build:worker` 和 `npm run deploy:staging`。後者會要求 `CLOUDFLARE_STAGING_URL` 為獨立的 `gooddamn-staging.<帳號子網域>.workers.dev` 網址，並將它設成測試站的 `CLIENT_ORIGIN`。
+- 使用 `npm run lint` 檢查程式碼，`npm test` 執行單元與整合測試。
 
 ## 🎯 專案結構
 
@@ -110,8 +107,8 @@ gooddamn/
 
 **凸顯規則：**
 - ✅ 明確多數：凸顯金色並震動
-- ⚠️ 票數平手：不凸顯（避免誤導）
-- 📊 全部相同：不凸顯
+- ⚠️ 最高票數平手：凸顯平手選項中數值較高者
+- 📊 所有有效選項皆只有一票：不凸顯
 - 👤 單一投票：不凸顯
 
 ### 房間名稱智能編號
