@@ -1,6 +1,6 @@
 # 第六階段 Cloudflare 正式切換手冊
 
-草稿 PR #3 包含第五階段驗收紀錄，staging 已驗證房間、投票、重連、手機分享與回滾。GitHub Actions 的 PR 驗證已通過，部署工作仍需實跑。正式 DNS 代管已移至 Cloudflare，Gooddamn 已透過 Cloudflare 代理連到 Lightsail。正式 Worker 部署及 Lightsail 回退版本仍待驗證。
+PR #3 已合併，staging 已驗證房間、投票、重連、手機分享與回滾。正式 Worker 已部署至獨立預驗網址，功能預驗已由使用者回報完成。正式 DNS 代管已移至 Cloudflare，Gooddamn 目前透過 Cloudflare 代理連到 Lightsail。正式網域切換及 Lightsail 回退點核對仍待執行。
 
 ## 已完成的 DNS 移轉與代理驗收
 
@@ -16,14 +16,23 @@
 
 ## 一、準備回退點與部署流程
 
-### 正式部署準備（尚未執行）
+### Lightsail 回退點紀錄
+
+使用者提供的 SSH 畫面顯示，專案 Git HEAD 為 `212445fd10403fcb0694090e72a5dbe6d86bbeed`。以 `docker-compose.prod.yml` 查詢時，後端容器運作中且健康，前端容器運作中。後端映像 ID 為 `4547fd2743ae`，前端為 `6eec3d69ea89`，兩者標籤皆為 `latest`。容器已運作約兩週。Git HEAD 與映像 ID 分別記錄，畫面無法單獨證明映像的建置來源 SHA。切換前保留容器及映像，並再次確認房間數為零。
+
+### 正式部署與預驗紀錄
+
+- `Deploy to Lightsail` 已停用，合併前後查詢均無未完成的部署。PR #3 已合併，`main` CI 通過。
+- [Cloudflare Production Actions](https://github.com/SsuJ-Chang/gooddamn/actions/runs/52067853110) 首次執行因 `ADMIN_PASSWORD` 存在 Variables 而失敗，修正至 Environment secrets 後重跑成功。
+- 部署來源 `e845b1c`，Worker 版本 `54917aed-a33b-49c8-954d-d808947aa944`。外部查詢 [預驗健康檢查](https://gooddamn-production.gooddamn.workers.dev/health) 回 HTTP 200 與 `{"status":"ok"}`。
+- 使用者回報已完成獨立預驗站的建房、分享加房、兩人投票、揭曉、斷線重連保留原票，以及管理頁登入、關房與登出。此項為使用者手動驗收回報。
 
 - `.github/workflows/cloudflare-production.yml` 僅支援手動觸發，限制 `main`，先跑 lint、既有測試與 Worker 測試，部署前核對遠端 `main` SHA。正式部署使用獨立的 `cloudflare-production` Environment 並序列化執行。
 - Environment Secrets 需設定 `CLOUDFLARE_API_TOKEN` 和 `ADMIN_PASSWORD`。Variables 需設定 `CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_PRODUCTION_URL`。URL 須為 `https://gooddamn-production.<account-subdomain>.workers.dev`。
 - `npm run deploy:production` 僅允許 GitHub Actions 在 `main` 的已檢查 SHA 執行。管理員密碼透過暫存 Secret 檔上傳，結束後刪除。可用 `npm run deploy:production -- --dry-run` 在設定上述 URL 後進行本機試跑。
 - 正式 Worker 啟用獨立 `workers.dev` 預驗入口，並暫時允許該來源及正式網域。此入口公開可連線，驗收後應另行調整設定關閉入口並移除該來源。部署不建立正式網域 Route 或 Custom Domain。
 - 首次部署前確認 Worker 已存在且部署 Token 有權限。若帳戶無法對尚未建立的 Worker 授權，需另外核准首次建立所需權限，完成後收回額外權限。
-- **合併前仍須先核准並停用 Lightsail 自動部署**。目前 `deploy.yml` 會在 `main` 的 CI 成功後部署 Lightsail。此次準備工作未停用該流程。
+- `deploy.yml` 原會在 `main` 的 CI 成功後部署 Lightsail，目前已停用。回切前保留 Lightsail 既有服務。
 
 | 工作 | 執行方式與通過條件 |
 | --- | --- |
